@@ -468,7 +468,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_credentials=True,
     allow_origins=cors_origins,
-    allow_origin_regex=r"https://.*\.vercel\.app",
+    allow_origin_regex=r"https://(.*\.vercel\.app|(.*\.)?biglyp\.com)",
     allow_methods=["*"],
     allow_headers=["*"],
 )
