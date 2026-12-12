@@ -24,8 +24,11 @@ SEVEN_DAY_USERS = {"stu-rohan", "mm-aarav", "me-riya", "fe-meher"}
 
 def find_file(filename: str) -> Path:
     candidates = [
+        Path("backend") / "data" / f"showcase_{filename}",
+        Path("data") / f"showcase_{filename}",
         Path(filename),
         Path("backend") / filename,
+        Path(__file__).parent / "backend" / "data" / f"showcase_{filename}",
         Path(__file__).parent / filename,
         Path(__file__).parent / "backend" / filename,
     ]

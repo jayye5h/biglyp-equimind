@@ -6,10 +6,9 @@ import { Logo, ThemeToggle, ProductTabs } from "@/components/Shell";
 import { api, errMsg } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useTheme } from "@/lib/theme";
+import { is14DayShowcase, is7DayShowcase } from "@/lib/showcase";
 
 const ROLE_ORDER = { student: 0, counsellor: 1, admin: 2 };
-const SHOWCASE_14_DAY_USERS = ["stu-ananya", "mm-diya", "me-arjun", "fe-aarav"];
-const SHOWCASE_7_DAY_USERS = ["stu-rohan", "mm-aarav", "me-riya", "fe-meher"];
 
 export default function Login({ brand = "equimind" }) {
   const [users, setUsers] = useState([]);
@@ -40,9 +39,9 @@ export default function Login({ brand = "equimind" }) {
                 if (roleDiff !== 0) return roleDiff;
 
                 // 2. Student priority: 14-day first (#1), 7-day second (#2)
-                const priorityOf = (id) =>
-                  SHOWCASE_14_DAY_USERS.includes(id) ? 0 : SHOWCASE_7_DAY_USERS.includes(id) ? 1 : 2;
-                return priorityOf(a.id) - priorityOf(b.id);
+                const priorityOf = (u) =>
+                  is14DayShowcase(u) ? 0 : is7DayShowcase(u) ? 1 : 2;
+                return priorityOf(a) - priorityOf(b);
               })
           );
         } else {
@@ -90,12 +89,12 @@ export default function Login({ brand = "equimind" }) {
               <span className="flex-1">
                 <span className="flex items-center gap-2 font-semibold text-slate-800">
                   {u.name}
-                  {SHOWCASE_14_DAY_USERS.includes(u.id) && (
+                  {is14DayShowcase(u) && (
                     <span className="rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/70 text-[10px] font-mono px-2 py-0.5 tracking-wide uppercase">
                       14-Day Journey
                     </span>
                   )}
-                  {SHOWCASE_7_DAY_USERS.includes(u.id) && (
+                  {is7DayShowcase(u) && (
                     <span className="rounded-full bg-sky-50 text-sky-700 border border-sky-200/70 text-[10px] font-mono px-2 py-0.5 tracking-wide uppercase">
                       7-Day Journey
                     </span>

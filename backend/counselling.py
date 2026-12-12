@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 from plan_theory import enrich_plan, next_activities
 import notify
 import programmes
+import showcase
 
 IST = ZoneInfo("Asia/Kolkata")
 MOOD = ["Struggling", "Rough", "Mixed", "Steady", "Strong"]
@@ -112,7 +113,7 @@ def build_router(db, current_user, student_user):
         return user
 
     async def latest(uid):
-        return await db.reports.find_one({"user_id": uid}, {"_id": 0}, sort=[("created_at", -1)])
+        return showcase.anchor_report(await db.reports.find_one({"user_id": uid}, {"_id": 0}, sort=[("created_at", -1)]), user_id=uid)
 
     async def booking_out(b):
         slot = await db.slots.find_one({"id": b.get("slot_id")}, {"_id": 0}) if b.get("slot_id") else None
@@ -280,7 +281,7 @@ def build_router(db, current_user, student_user):
             C = programmes.get(rep.get("programme"))
             rep["plan"] = enrich_plan(rep.get("plan", []), C)
             rep["next_activities"] = next_activities(rep, C=C)
-        reports = await db.reports.find({"user_id": uid}, {"_id": 0, "id": 1, "created_at": 1, "overall": 1}).sort("created_at", -1).to_list(50)
+        reports = [showcase.anchor_report(x, user_id=uid) for x in await db.reports.find({"user_id": uid}, {"_id": 0, "id": 1, "created_at": 1, "overall": 1}).sort("created_at", -1).to_list(50)]
         bs = await db.bookings.find({"student_id": uid}, {"_id": 0}).sort("created_at", -1).to_list(50)
         return {"student": u, "report": rep, "reports": reports, "severity": sev, "flags": flags,
                 "bookings": [await booking_out(b) for b in bs]}

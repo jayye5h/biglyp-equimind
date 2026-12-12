@@ -1,10 +1,21 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { ArrowRight, CalendarCheck } from "lucide-react";
+import { ArrowRight, CalendarCheck, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
-import { api } from "@/lib/api";
+import { api, errMsg } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { toneVars } from "@/lib/featureTones";
+import { isShowcaseUser } from "@/lib/showcase";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { SafetyStrip } from "@/components/Shell";
 import { HomeLayout, NoReportCard } from "@/components/home/HomeLayout";
 import { JourneyCard } from "@/components/home/JourneyCard";
@@ -26,13 +37,27 @@ const greet = () => {
   return h < 12 ? "Good Morning" : h < 17 ? "Good Afternoon" : "Good Evening";
 };
 
-const Greeting = ({ name, reportId }) => (
+const Greeting = ({ name, reportId, canReset, onReset }) => (
   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 eq-rise">
     <h1 data-testid="dashboard-greeting" className="font-serif text-3xl sm:text-4xl font-bold text-slate-900">{greet()}, {name}!</h1>
-    {reportId && (
-      <div className="self-start sm:self-auto grid grid-cols-2 sm:flex gap-2 w-full sm:w-auto">
-        <Link to="/check-in" data-testid="start-checkin-btn" className="h-11 px-3 sm:px-5 rounded-xl bg-white border border-eq/20 text-sm font-medium text-slate-700 hover:border-eq/50 inline-flex items-center justify-center gap-2 whitespace-nowrap transition-colors">New Assessment <ArrowRight className="h-4 w-4" /></Link>
-        <Link to={`/report/${reportId}#plan`} data-testid="journey-open-plan-btn" className="h-11 px-3 sm:px-5 rounded-xl bg-eq-soft text-eq-dark text-sm font-medium inline-flex items-center justify-center gap-2 whitespace-nowrap hover:bg-eq-softer transition-colors"><CalendarCheck className="h-4 w-4" /> Open 14-day plan</Link>
+    {(reportId || canReset) && (
+      <div className="self-start sm:self-auto flex flex-wrap gap-2 w-full sm:w-auto">
+        {reportId && (
+          <>
+            <Link to="/check-in" data-testid="start-checkin-btn" className="h-11 px-3 sm:px-5 rounded-xl bg-white border border-eq/20 text-sm font-medium text-slate-700 hover:border-eq/50 inline-flex items-center justify-center gap-2 whitespace-nowrap transition-colors">New Assessment <ArrowRight className="h-4 w-4" /></Link>
+            <Link to={`/report/${reportId}#plan`} data-testid="journey-open-plan-btn" className="h-11 px-3 sm:px-5 rounded-xl bg-eq-soft text-eq-dark text-sm font-medium inline-flex items-center justify-center gap-2 whitespace-nowrap hover:bg-eq-softer transition-colors"><CalendarCheck className="h-4 w-4" /> Open 14-day plan</Link>
+          </>
+        )}
+        {canReset && (
+          <button
+            type="button"
+            data-testid="reset-profile-btn"
+            onClick={onReset}
+            className="h-11 px-3 sm:px-4 rounded-xl bg-white border border-rose-200 text-sm font-medium text-rose-700 hover:bg-rose-50 hover:border-rose-300 inline-flex items-center justify-center gap-2 whitespace-nowrap transition-colors"
+          >
+            <RotateCcw className="h-4 w-4" /> Reset to Day 0
+          </button>
+        )}
       </div>
     )}
   </div>
@@ -49,7 +74,10 @@ export default function StudentHome() {
   const [plan, setPlan] = useState(null);
   const [allReads, setAllReads] = useState(null);
   const [planTick, setPlanTick] = useState(0);
+  const [resetOpen, setResetOpen] = useState(false);
+  const [resetting, setResetting] = useState(false);
   const { play, player } = usePlayer();
+  const canReset = !isShowcaseUser(user);
 
   useEffect(() => {
     api.get("/reports").then((r) => {
@@ -101,12 +129,32 @@ export default function StudentHome() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
   const toToolkit = () => nav("toolkit");
+  const resetProfile = async () => {
+    setResetting(true);
+    try {
+      await api.post("/profile/reset");
+      Object.keys(localStorage).forEach((k) => { if (k.startsWith("eq-ans-")) localStorage.removeItem(k); });
+      Object.keys(sessionStorage).forEach((k) => { if (k.startsWith("eq-daily-")) sessionStorage.removeItem(k); });
+      setReports([]);
+      setLatest(null);
+      setAllReads(null);
+      setDailyOpen(false);
+      setPlanTick((t) => t + 1);
+      setParams({});
+      setResetOpen(false);
+      toast.success("Profile reset to Day 0. Ready for a fresh check-in.");
+    } catch (e) {
+      toast.error(errMsg(e));
+    } finally {
+      setResetting(false);
+    }
+  };
   const shorts = media.filter((m) => m.kind === "short");
   const ready = reports !== null && (!reports.length || latest);
 
   return (
     <HomeLayout tab={tab} onNav={nav} pending={day} onBell={openDaily}>
-      <Greeting name={user.name.split(" ")[0]} reportId={reports?.[0]?.id} />
+      <Greeting name={user.name.split(" ")[0]} reportId={reports?.[0]?.id} canReset={canReset} onReset={() => setResetOpen(true)} />
       {!ready ? <div className="h-80 rounded-[2rem] bg-white/60 animate-pulse" /> : (
         <div data-testid={`dashboard-tab-${tab}`} className="space-y-7">
           {tab === "home" && (<>
@@ -149,6 +197,27 @@ export default function StudentHome() {
         </div>
       )}
       {latest && day !== null && dailyOpen && <DailyLog r={latest} day={day} open onClose={closeDaily} onSave={save} />}
+      <AlertDialog open={resetOpen} onOpenChange={setResetOpen}>
+        <AlertDialogContent data-testid="reset-profile-dialog">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Reset profile to Day 0?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This clears all saved assessments, reports, and 14-day progress for {user.name} so you can start completely fresh from Day 0.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={resetting}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              data-testid="confirm-reset-profile-btn"
+              onClick={(e) => { e.preventDefault(); resetProfile(); }}
+              disabled={resetting}
+              className="bg-rose-600 hover:bg-rose-700 text-white"
+            >
+              {resetting ? "Resetting..." : "Yes, reset to Day 0"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       {player}
     </HomeLayout>
   );

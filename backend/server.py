@@ -33,6 +33,7 @@ from plan_theory import enrich_plan, next_activities  # noqa: E402
 import counselling  # noqa: E402
 import push_notify  # noqa: E402
 import notify  # noqa: E402
+import showcase  # noqa: E402
 
 YT_RE = re.compile(r"^(?:https?://)?(?:www\.|m\.)?(?:youtube\.com/(?:watch\?(?:.*&)?v=|shorts/|embed/)|youtu\.be/)([A-Za-z0-9_-]{11})|^([A-Za-z0-9_-]{11})$")
 
@@ -125,9 +126,17 @@ async def root():
     return {"message": "EquiMind API"}
 
 
+def _user_with_meta(user: dict) -> dict:
+    tier = showcase.showcase_tier(user.get("id"))
+    return {**user, "showcase": tier} if tier else user
+
+
 @api.get("/auth/demo-users")
 async def demo_users():
-    return [{k: u.get(k, "") for k in ("id", "role", "name", "program", "year", "level", "programme")} for u in programmes.DEMO_USERS]
+    return [
+        {**{k: u.get(k, "") for k in ("id", "role", "name", "program", "year", "level", "programme")}, "showcase": showcase.showcase_tier(u.get("id"))}
+        for u in programmes.DEMO_USERS
+    ]
 
 
 @api.post("/auth/demo-login")
@@ -137,12 +146,25 @@ async def demo_login(body: LoginIn):
         raise HTTPException(404, "Unknown demo user")
     token = secrets.token_urlsafe(32)
     await db.sessions.insert_one({"token": token, "user_id": user["id"], "created_at": now().isoformat()})
-    return {"token": token, "user": user}
+    return {"token": token, "user": _user_with_meta(user)}
 
 
 @api.get("/auth/me")
 async def me(user: dict = Depends(current_user)):
-    return user
+    return _user_with_meta(user)
+
+
+@api.post("/profile/reset")
+async def reset_profile(user: dict = Depends(student_user)):
+    """Reset a non-showcase student account back to Day 0 (no assessments, reports, or progress)."""
+    if showcase.is_showcase(user["id"]):
+        raise HTTPException(403, "Showcase 14-day and 7-day profiles cannot be reset")
+    await db.assessments.delete_many({"user_id": user["id"]})
+    await db.reports.delete_many({"user_id": user["id"]})
+    await db.slots.update_many({"booked_by": user["id"]}, {"$set": {"booked_by": None, "booking_id": None}})
+    await db.bookings.delete_many({"student_id": user["id"]})
+    await db.notifications.delete_many({"user_id": user["id"]})
+    return {"ok": True}
 
 
 @api.post("/auth/logout")
@@ -166,7 +188,7 @@ async def start_assessment(user: dict = Depends(student_user)):
     existing = await db.assessments.find_one({"user_id": user["id"], "status": "in_progress"}, {"_id": 0})
     if existing:
         return _public_assessment(existing)
-    prev = await db.assessments.find_one({"user_id": user["id"], "status": "completed"}, {"_id": 0}, sort=[("completed_at", -1)])
+    prev = await db.assessments.find_one({"user_id": user["id"], "status": "completed", "is_preview": {"$ne": True}}, {"_id": 0}, sort=[("completed_at", -1)])
     seed = random.randint(1, 10**9)
     kind = "first"
     C = programmes.of_user(user)
@@ -186,6 +208,8 @@ async def start_assessment(user: dict = Depends(student_user)):
         items = pick_items(seed, set(), C)
     doc = {"id": str(uuid.uuid4()), "user_id": user["id"], "programme": C.PROGRAMME, "seed": seed, "kind": kind, "items": items,
            "status": "in_progress", "created_at": now().isoformat(), "completed_at": None}
+    if showcase.is_showcase(user["id"]):
+        doc["is_preview"] = True
     await db.assessments.insert_one(doc)
     return _public_assessment(doc)
 
@@ -223,11 +247,17 @@ async def submit_assessment(aid: str, body: SubmitIn, user: dict = Depends(stude
         "kind": a["kind"], "version": f"{C.NAME} v4.0", "programme": C.PROGRAMME,
         "student": {k: user[k] for k in ("name", "program", "level", "year", "institution", "student_code")},
         **result, "narrative": narr, "priority_pages": pages, "plan": build_plan(pages, C),
-        "body_pattern": body_pattern(result, C), "previous": prev,
+        "body_pattern": body_pattern(result, C), "previous": showcase.anchor_report(prev, user_id=user["id"]),
         "ticks": [], "moods": {}, "tracker": {}, "reflections": {}, "context": ctx,
     }
-    await db.reports.insert_one(report)
-    await db.assessments.update_one({"id": aid}, {"$set": {"status": "completed", "completed_at": now().isoformat(), "responses": resp}})
+    if showcase.is_showcase(user["id"]):
+        # Keep the showcase 14-day and 7-day profiles untouched; store preview separately
+        report["is_preview"] = True
+        await db.demo_previews.insert_one(report)
+        await db.assessments.update_one({"id": aid}, {"$set": {"status": "completed", "completed_at": now().isoformat(), "responses": resp, "is_preview": True}})
+    else:
+        await db.reports.insert_one(report)
+        await db.assessments.update_one({"id": aid}, {"$set": {"status": "completed", "completed_at": now().isoformat(), "responses": resp}})
     report.pop("_id", None)
     return report
 
@@ -236,7 +266,7 @@ async def submit_assessment(aid: str, body: SubmitIn, user: dict = Depends(stude
 async def list_reports(user: dict = Depends(student_user)):
     rows = await db.reports.find({"user_id": user["id"]}, {"_id": 0, "id": 1, "created_at": 1, "overall": 1, "path": 1,
                                                            "areas": 1, "priorities": 1, "ticks": 1, "kind": 1, "programme": 1}).sort("created_at", -1).to_list(100)
-    return rows
+    return [showcase.anchor_report(r, user_id=user["id"]) for r in rows]
 
 
 @api.get("/reports/{rid}")
@@ -245,10 +275,13 @@ async def get_report(rid: str, user: dict = Depends(current_user)):
         raise HTTPException(403, "Not allowed")
     q = {"id": rid} if user["role"] == "counsellor" else {"id": rid, "user_id": user["id"]}
     r = await db.reports.find_one(q, {"_id": 0})
+    if not r and user["role"] == "student" and showcase.is_showcase(user["id"]):
+        r = await db.demo_previews.find_one({"id": rid, "user_id": user["id"]}, {"_id": 0})
     if r and user["role"] == "counsellor" and r.get("programme", "equimind") not in programmes.peers(user.get("programme")):
         r = None  # counsellors only see reports from their own counselling group
     if not r:
         raise HTTPException(404, "Report not found")
+    r = showcase.anchor_report(r)
     C = programmes.get(r.get("programme"))
     r["body_table"] = C.BODY_TABLE
     r["scripts"] = C.SCRIPTS
@@ -276,6 +309,11 @@ async def update_progress(rid: str, body: ProgressIn, user: dict = Depends(stude
         raise HTTPException(422, "Entries are too long")
     if not upd:
         raise HTTPException(400, "Nothing to update")
+    if showcase.is_showcase(user["id"]):
+        exists = await db.reports.find_one({"id": rid, "user_id": user["id"]}, {"_id": 0, "id": 1}) or await db.demo_previews.find_one({"id": rid, "user_id": user["id"]}, {"_id": 0, "id": 1})
+        if not exists:
+            raise HTTPException(404, "Report not found")
+        return {"ok": True}
     res = await db.reports.update_one({"id": rid, "user_id": user["id"]}, {"$set": upd})
     if not res.matched_count:
         raise HTTPException(404, "Report not found")
@@ -286,7 +324,8 @@ async def update_progress(rid: str, body: ProgressIn, user: dict = Depends(stude
 
 
 async def _latest_report(user_id: str):
-    return await db.reports.find_one({"user_id": user_id}, {"_id": 0, "created_at": 1, "moods": 1, "priorities": 1, "programme": 1}, sort=[("created_at", -1)])
+    rep = await db.reports.find_one({"user_id": user_id}, {"_id": 0, "created_at": 1, "moods": 1, "priorities": 1, "programme": 1}, sort=[("created_at", -1)])
+    return showcase.anchor_report(rep, user_id=user_id)
 
 
 def _brand_labels(user, data):
@@ -458,6 +497,7 @@ async def seed_users():
 async def startup():
     app.state.index_task = asyncio.create_task(ensure_indexes())
     await seed_users()
+    await showcase.ensure_showcase_data(db)
 
 
 @app.on_event("shutdown")
