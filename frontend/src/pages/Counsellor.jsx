@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { AlertTriangle, CalendarClock, Users, CalendarPlus, Trash2, ArrowRight, Inbox, CheckCircle2, XCircle } from "lucide-react";
+import { AlertTriangle, CalendarClock, Users, CalendarPlus, Trash2, ArrowRight, Inbox, CheckCircle2, XCircle, HeartHandshake, Megaphone, RefreshCw, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import { AppHeader } from "@/components/Shell";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { api, errMsg } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { fmtDay, fmtTime, STATUS_TONE } from "@/components/home/CounsellorCard";
+import { AddStudentDialog } from "@/components/counsellor/AddStudentDialog";
+import { EarlySignsDashboard, DashboardFilters, defaultFilters } from "@/components/counsellor/EarlySignsDashboard";
 
 export const SEV = [
   { l: "No flags", c: "bg-slate-100 text-slate-600" },
@@ -17,9 +19,13 @@ export const SevChip = ({ s, testid }) => <span data-testid={testid} className={
 
 const StudentCell = ({ st, rep }) => (
   <div className="min-w-0">
-    <Link to={`/counsellor/student/${st.id}`} className="font-semibold text-slate-900 hover:text-eq-dark">{st.name}</Link>
+    <div className="flex flex-wrap items-center gap-2">
+      <Link to={`/counsellor/student/${st.id}`} className="font-semibold text-slate-900 hover:text-eq-dark">{st.name}</Link>
+      {st.sample && <span className="rounded-full bg-slate-100 text-slate-500 px-2 py-0.5 text-[10px] font-semibold">Sample</span>}
+      {st.added_by && <span data-testid={`added-tag-${st.id}`} className="rounded-full bg-violet-50 text-violet-700 px-2 py-0.5 text-[10px] font-semibold">Added by counsellor</span>}
+    </div>
     <p className="text-xs text-slate-500 truncate">{[st.program, st.year, st.student_code].filter(Boolean).join(" · ")}</p>
-    {rep && <p className="text-xs text-slate-500">Overall <b className="text-slate-800">{rep.overall}</b> · {rep.journey_over ? "Journey complete" : `Day ${rep.day} of 14`} · {rep.logged} check-ins</p>}
+    {rep && <p className="text-xs text-slate-500">{rep.assessed === false ? <span className="text-violet-700">Counsellor plan · no digital check-in</span> : <>Overall <b className="text-slate-800">{rep.overall}</b></>} · {rep.journey_over ? "Journey complete" : `Day ${rep.day} of ${rep.plan_days || 14}`} · {rep.logged} check-ins</p>}
   </div>
 );
 
@@ -29,6 +35,8 @@ const Empty = ({ icon: Icon, text }) => (
 
 export const BookingActions = ({ b, slots, onDone }) => {
   const [slot, setSlot] = useState("");
+  const [rescheduleMode, setRescheduleMode] = useState(false);
+  const [rescheduleSlot, setRescheduleSlot] = useState("");
   const upd = async (body, msg) => {
     try { await api.patch(`/counsellor/bookings/${b.id}`, body); toast.success(msg); onDone(); } catch (e) { toast.error(errMsg(e)); }
   };
@@ -43,7 +51,18 @@ export const BookingActions = ({ b, slots, onDone }) => {
         </select>
         <button data-testid={`confirm-booking-${b.id}`} disabled={!slot} onClick={() => upd({ slot_id: slot }, "Session confirmed")} className="h-9 px-3 rounded-lg bg-eq text-white text-xs font-medium disabled:opacity-40">Confirm</button>
       </>)}
-      {b.status === "confirmed" && <button data-testid={`complete-booking-${b.id}`} onClick={() => upd({ status: "completed" }, "Marked as completed")} className="h-9 px-3 rounded-lg bg-eq-soft text-eq-dark text-xs font-medium inline-flex items-center gap-1"><CheckCircle2 className="h-3.5 w-3.5" /> Mark completed</button>}
+      {b.status === "confirmed" && !rescheduleMode && (<>
+        <button data-testid={`complete-booking-${b.id}`} onClick={() => upd({ status: "completed" }, "Marked as completed")} className="h-9 px-3 rounded-lg bg-eq-soft text-eq-dark text-xs font-medium inline-flex items-center gap-1"><CheckCircle2 className="h-3.5 w-3.5" /> Mark completed</button>
+        {b.kind !== "in_person" && <button data-testid={`reschedule-booking-${b.id}`} onClick={() => setRescheduleMode(true)} className="h-9 px-3 rounded-lg border border-violet-200 text-violet-700 text-xs inline-flex items-center gap-1 hover:bg-violet-50"><RefreshCw className="h-3.5 w-3.5" /> Reschedule</button>}
+      </>)}
+      {b.status === "confirmed" && rescheduleMode && (<>
+        <select data-testid={`reschedule-slot-select-${b.id}`} value={rescheduleSlot} onChange={(e) => setRescheduleSlot(e.target.value)} className="h-9 rounded-lg border border-violet-200 bg-white px-2 text-xs">
+          <option value="">New time…</option>
+          {free.map((s) => <option key={s.id} value={s.id}>{fmtDay(s.start)}, {fmtTime(s.start)}</option>)}
+        </select>
+        <button data-testid={`reschedule-confirm-${b.id}`} disabled={!rescheduleSlot} onClick={() => upd({ slot_id: rescheduleSlot }, "Session rescheduled").then(() => setRescheduleMode(false))} className="h-9 px-3 rounded-lg bg-violet-600 text-white text-xs font-medium disabled:opacity-40">Confirm</button>
+        <button onClick={() => setRescheduleMode(false)} className="text-xs text-slate-500 hover:text-slate-700">Cancel</button>
+      </>)}
       <button data-testid={`cancel-booking-${b.id}`} onClick={() => upd({ status: "cancelled" }, "Booking cancelled")} className="h-9 px-3 rounded-lg border border-slate-200 text-slate-600 text-xs inline-flex items-center gap-1 hover:text-rose-600"><XCircle className="h-3.5 w-3.5" /> Cancel</button>
     </div>
   );
@@ -138,39 +157,111 @@ const Availability = ({ slots, reload }) => {
   );
 };
 
+const FC_STEPS = [
+  { key: "received", label: "Received" },
+  { key: "raised", label: "Raised to concerned authority" },
+  { key: "connected", label: "Connected" },
+];
+const FC_LABEL = { received: "Received", raised: "Raised to concerned authority", connected: "Connected" };
+const FC_TONE = { received: "bg-amber-50 text-amber-800", raised: "bg-indigo-50 text-indigo-700", connected: "bg-eq-soft text-eq-dark" };
+
+const ConcernCard = ({ c, reload }) => {
+  const [note, setNote] = useState(c.counsellor_note || "");
+  const [busy, setBusy] = useState(false);
+  const update = async (body, msg) => {
+    setBusy(true);
+    try { await api.patch(`/counsellor/friend-concerns/${c.id}`, body); toast.success(msg); reload(); }
+    catch (e) { toast.error(errMsg(e)); } finally { setBusy(false); }
+  };
+  return (
+    <div data-testid={`fc-row-${c.id}`} className="p-5 grid lg:grid-cols-[1.4fr_1fr] gap-5">
+      <div>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="font-semibold text-slate-900">{c.friend_name}</span>
+          {c.relationship && <span className="text-xs text-slate-500">· {c.relationship}</span>}
+          <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${FC_TONE[c.status]}`}>{FC_LABEL[c.status]}</span>
+        </div>
+        <p className="mt-1 text-xs text-slate-500">Raised by {c.raised_by_name} · {fmtDay(c.created_at)}</p>
+        {c.friend_contact && <p className="mt-1 text-xs text-slate-500">Reach them: {c.friend_contact}</p>}
+        <p className="mt-3 text-sm text-slate-700 whitespace-pre-wrap">{c.concern}</p>
+      </div>
+      <div className="lg:border-l lg:border-slate-100 lg:pl-5">
+        <p className="text-xs font-semibold text-slate-600">Move this along</p>
+        <div className="mt-2 flex flex-wrap gap-2">
+          {FC_STEPS.map((s) => (
+            <button key={s.key} data-testid={`fc-status-${c.id}-${s.key}`} disabled={busy || c.status === s.key}
+              onClick={() => update({ status: s.key }, `Marked as “${s.label}”`)}
+              className={`h-8 px-3 rounded-full text-xs font-medium border transition-colors ${c.status === s.key ? "bg-eq text-white border-eq" : "bg-white border-eq/25 text-slate-700 hover:border-eq/60"} disabled:opacity-50`}>{s.label}</button>
+          ))}
+        </div>
+        <textarea data-testid={`fc-note-${c.id}`} value={note} onChange={(e) => setNote(e.target.value)} maxLength={1000} rows={2}
+          placeholder="Add a note the student will see (optional)…"
+          className="mt-3 w-full rounded-xl border border-eq/20 bg-white px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-eq resize-none" />
+        <button data-testid={`fc-save-note-${c.id}`} disabled={busy} onClick={() => update({ counsellor_note: note }, "Note saved")}
+          className="mt-2 h-9 px-4 rounded-lg bg-eq-soft text-eq-dark text-xs font-medium disabled:opacity-40">Save note</button>
+      </div>
+    </div>
+  );
+};
+
+const FriendConcerns = ({ rows, reload }) => {
+  if (!rows) return <div className="h-60 rounded-[2rem] bg-white/60 animate-pulse" />;
+  if (!rows.length) return <Empty icon={HeartHandshake} text="No friend concerns raised yet." />;
+  return (
+    <section className="rounded-[2rem] bg-white border border-eq/10 divide-y divide-slate-100" data-testid="fc-list">
+      <p className="px-5 py-4 text-sm text-slate-600 bg-indigo-50/40 rounded-t-[2rem] inline-flex items-center gap-2"><Megaphone className="h-4 w-4 text-indigo-500" /> Concerns students have raised about a friend who may need support. Move each through Received → Raised → Connected.</p>
+      {rows.map((c) => <ConcernCard key={c.id} c={c} reload={reload} />)}
+    </section>
+  );
+};
+
 export default function Counsellor() {
   const { user } = useAuth();
   const [sessions, setSessions] = useState(null);
   const [students, setStudents] = useState(null);
   const [slots, setSlots] = useState(null);
+  const [concerns, setConcerns] = useState(null);
+  const [addOpen, setAddOpen] = useState(false);
+  const [tab, setTab] = useState("dashboard");
+  const [dash, setDash] = useState(null);
+  const [df, setDf] = useState(defaultFilters(null));
   const load = useCallback(() => {
+    api.get("/counsellor/dashboard").then((r) => { setDash(r.data); setDf((f) => (f.group ? f : defaultFilters(r.data, user?.programme))); }).catch(() => {});
     api.get("/counsellor/sessions").then((r) => setSessions(r.data)).catch((e) => toast.error(errMsg(e)));
     api.get("/counsellor/students").then((r) => setStudents(r.data)).catch(() => {});
     api.get("/counsellor/slots").then((r) => setSlots(r.data)).catch(() => {});
-  }, []);
+    api.get("/counsellor/friend-concerns").then((r) => setConcerns(r.data)).catch(() => {});
+  }, [user?.programme]);
   useEffect(() => { load(); }, [load]);
   const att = (students || []).filter((s) => s.severity > 0).length;
+  const openConcerns = (concerns || []).filter((c) => c.status !== "connected").length;
   const openCount = (sessions || []).filter((b) => b.status === "pending" || b.status === "confirmed").length;
   return (
     <div className="min-h-screen bg-eq-bg">
       <AppHeader />
       <main className="max-w-6xl mx-auto px-4 sm:px-8 py-8">
-        <h1 data-testid="counsellor-title" className="font-serif text-3xl sm:text-4xl font-bold text-slate-900">Hello, {user?.name}</h1>
-        <p className="mt-1 text-slate-600">Your students, sessions and availability — all in one calm place.</p>
-        <div className="mt-6 grid grid-cols-3 gap-3 max-w-xl">
-          {[["Open sessions", openCount, CalendarClock], ["Need attention", att, AlertTriangle], ["Students", (students || []).length, Users]].map(([l, v, I]) => (
-            <div key={l} className="rounded-2xl bg-white border border-eq/10 p-4"><I className="h-4 w-4 text-eq" /><div className="mt-2 font-serif text-2xl font-bold">{v}</div><div className="text-xs text-slate-500">{l}</div></div>
-          ))}
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+          <div>
+            <h1 data-testid="counsellor-title" className="font-serif text-3xl sm:text-4xl font-bold text-slate-900">Hello, {user?.name}</h1>
+            <p className="mt-1 text-slate-600">Your students, sessions and availability — all in one calm place.</p>
+          </div>
+          <button data-testid="add-student-btn" onClick={() => setAddOpen(true)} className="self-start sm:self-auto h-11 px-5 rounded-xl bg-eq text-white text-sm font-medium inline-flex items-center gap-2 hover:bg-eq-dark transition-colors"><UserPlus className="h-4 w-4" /> Add student</button>
         </div>
-        <Tabs defaultValue="sessions" className="mt-8">
-          <TabsList className="bg-white border border-eq/10 h-auto p-1 rounded-2xl flex-wrap">
-            <TabsTrigger data-testid="tab-sessions" value="sessions" className="rounded-xl">Sessions & requests</TabsTrigger>
-            <TabsTrigger data-testid="tab-attention" value="attention" className="rounded-xl">Needs attention{att ? ` (${att})` : ""}</TabsTrigger>
-            <TabsTrigger data-testid="tab-students" value="students" className="rounded-xl">All students</TabsTrigger>
+        <AddStudentDialog open={addOpen} onClose={() => setAddOpen(false)} user={user} />
+        <Tabs value={tab} onValueChange={setTab} className="mt-6">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <TabsList className="bg-white border border-eq/10 h-auto p-1 rounded-2xl flex-wrap justify-start">
+            <TabsTrigger data-testid="tab-dashboard" value="dashboard" className="rounded-xl">Dashboard{att ? <span className="ml-1.5 h-2 w-2 rounded-full bg-rose-500" title={`${att} ${att === 1 ? "student needs" : "students need"} attention (low scores, moods, stress or missed check-ins)`} /> : null}</TabsTrigger>
+            <TabsTrigger data-testid="tab-sessions" value="sessions" className="rounded-xl">Sessions & requests{openCount ? ` (${openCount})` : ""}</TabsTrigger>
+            <TabsTrigger data-testid="tab-friend-concerns" value="friend-concerns" className="rounded-xl">Friend concerns{openConcerns ? ` (${openConcerns})` : ""}</TabsTrigger>
+            <TabsTrigger data-testid="tab-students" value="students" className="rounded-xl">All students{students ? ` (${students.length})` : ""}</TabsTrigger>
             <TabsTrigger data-testid="tab-availability" value="availability" className="rounded-xl">My availability</TabsTrigger>
           </TabsList>
+          {tab === "dashboard" && <DashboardFilters data={dash} f={df} setF={setDf} />}
+          </div>
+          <TabsContent value="dashboard" className="mt-6"><EarlySignsDashboard data={dash} f={df} setF={setDf} /></TabsContent>
           <TabsContent value="sessions" className="mt-6"><Sessions rows={sessions} slots={slots} reload={load} /></TabsContent>
-          <TabsContent value="attention" className="mt-6"><StudentList rows={students} attentionOnly /></TabsContent>
+          <TabsContent value="friend-concerns" className="mt-6"><FriendConcerns rows={concerns} reload={load} /></TabsContent>
           <TabsContent value="students" className="mt-6"><StudentList rows={students} /></TabsContent>
           <TabsContent value="availability" className="mt-6"><Availability slots={slots} reload={load} /></TabsContent>
         </Tabs>

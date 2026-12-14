@@ -80,7 +80,7 @@ export const Week2Page = ({ r, n, total }) => {
 const OPTIONS = {
   same: { art: "/report-art/next_same.webp", tint: "bg-[#eef6fe]", title: "Continue with the same 5 habits", body: "Your rhythm is working. Keep the same five activities for the next two weeks and let them become automatic." },
   three: { art: "/report-art/next_three.webp", tint: "bg-[#fef2ee]", title: "Focus on 3 activities a day", body: "Doing all five every day was hard to keep up — that's very common. Shrink the plan to the three that suit you best, and do them well." },
-  new: { art: "/report-art/next_new.webp", tint: "bg-[#f7f2fd]", title: "Take up new activities", body: "You're doing really well. Keep your two strongest habits on autopilot and add a fresh challenge from your focus areas." },
+  new: { art: "/report-art/next_new.webp", tint: "bg-[#f7f2fd]", title: "Take up more activities", body: "You're doing really well. Keep all five of your habits on autopilot and add two fresh challenges from your focus areas." },
 };
 
 export const NextStepsPage = ({ r, n, total }) => {

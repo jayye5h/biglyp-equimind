@@ -3,8 +3,8 @@ import { ChevronLeft, ChevronRight, Quote, ClipboardCheck, MessageCircleHeart, L
 import { HELPFUL_L, FEEL_L, FEEL_TONE } from "@/lib/feedback";
 import { Student } from "@/components/Avatar";
 import { BANDS } from "@/components/report/PlanTrack";
-import { elapsedDays } from "@/lib/progress";
-import { stageAt, currentStage, doneUpTo, toNextStage, PER_STAGE } from "@/lib/stages";
+import { elapsedDays, planDays } from "@/lib/progress";
+import { stageAt, currentStage, doneUpTo, toNextStage, perStage } from "@/lib/stages";
 import { journeyCopy, phaseFor, captionFor } from "@/lib/journeyCopy";
 
 
@@ -34,7 +34,7 @@ const Locked = ({ size, testid }) => (
 const Avatar = ({ info, size, testid, bounce }) => info.future ? <Locked size={size} testid={testid} /> : <Student stage={info.stage} size={size} testid={testid} bounce={bounce} />;
 
 const SideCard = ({ r, d, today, side }) => {
-  if (d < 0 || d > 13) return <div className="hidden md:block" />;
+  if (d < 0 || d > planDays(r) - 1) return <div className="hidden md:block" />;
   const info = dayInfo(r, d, today);
   return (
     <div data-testid={`journey-side-${side}`} className={`hidden md:flex flex-col items-center justify-center rounded-3xl border border-eq/10 p-4 text-center ${info.future ? "bg-slate-50/80" : "bg-white/70"}`}>
@@ -69,7 +69,7 @@ const descFor = (info, isToday, total, d, start, C) => {
 const MainCard = ({ r, d, today, onSave, pending, onOpenDaily }) => {
   const info = dayInfo(r, d, today);
   const moods = r.moods || {};
-  const isToday = d === today && elapsedDays(r) <= 13;
+  const isToday = d === today && elapsedDays(r) <= planDays(r) - 1;
   const C = journeyCopy(r.programme);
   const todo = r.plan.filter((_, i) => !info.marks[i]);
   return (
@@ -133,12 +133,14 @@ const MainCard = ({ r, d, today, onSave, pending, onOpenDaily }) => {
 };
 
 const DayStrip = ({ r, sel, setSel, today }) => {
-  const start = Math.max(0, Math.min(sel - 2, 9));
-  const days = Array.from({ length: 5 }, (_, i) => start + i);
+  const L = planDays(r);
+  const n = Math.min(5, L);
+  const start = Math.max(0, Math.min(sel - 2, L - n));
+  const days = Array.from({ length: n }, (_, i) => start + i);
   return (
     <div className="mt-5 rounded-3xl bg-white/80 border border-eq/10 p-3 flex items-center gap-2">
       <button data-testid="journey-prev-btn" disabled={sel === 0} onClick={() => setSel(sel - 1)} className="h-9 w-9 shrink-0 rounded-full bg-white shadow-sm grid place-items-center disabled:opacity-30"><ChevronLeft className="h-4 w-4" /></button>
-      <div className="flex-1 grid grid-cols-5 gap-1">
+      <div className="flex-1 grid gap-1" style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` }}>
         {days.map((d) => {
           const info = dayInfo(r, d, today);
           return (
@@ -151,35 +153,38 @@ const DayStrip = ({ r, sel, setSel, today }) => {
           );
         })}
       </div>
-      <button data-testid="journey-next-btn" disabled={sel === 13} onClick={() => setSel(sel + 1)} className="h-9 w-9 shrink-0 rounded-full bg-white shadow-sm grid place-items-center disabled:opacity-30"><ChevronRight className="h-4 w-4" /></button>
+      <button data-testid="journey-next-btn" disabled={sel >= L - 1} onClick={() => setSel(sel + 1)} className="h-9 w-9 shrink-0 rounded-full bg-white shadow-sm grid place-items-center disabled:opacity-30"><ChevronRight className="h-4 w-4" /></button>
     </div>
   );
 };
 
 export const JourneyCard = ({ r, onSave, pending, onOpenDaily }) => {
   const e = elapsedDays(r);
-  const today = Math.min(e, 13);
+  const L = planDays(r);
+  const today = Math.min(e, L - 1);
   const [sel, setSel] = useState(today);
   const logged = (r.logged_days || []).length;
   const done = doneUpTo(r);
   const stage = currentStage(r);
   const need = toNextStage(r);
-  const C = journeyCopy(r.programme);
+  const C0 = journeyCopy(r.programme);
+  const C = { ...C0, title: C0.title.replace("14-Day", `${L}-Day`) };
+  const ps = perStage(r);
   const sub = !logged && !done
     ? C.intro
-    : `${logged} of 14 days logged · ${done} ${done === 1 ? "activity" : "activities"} done · Stage ${stage} of 14`;
+    : `${logged} of ${L} days logged · ${done} ${done === 1 ? "activity" : "activities"} done · Stage ${stage} of 14`;
   return (
     <section data-testid="journey-card" className="rounded-[2rem] bg-gradient-to-b from-white to-eq-bg border border-eq/10 p-5 sm:p-7">
       <div className="flex flex-col-reverse sm:flex-row items-start justify-between gap-3">
         <div>
-          <h2 data-testid="journey-title" className="font-serif text-2xl sm:text-3xl font-bold text-slate-900">{e > 13 ? `${C.title} — complete` : C.title}</h2>
+          <h2 data-testid="journey-title" className="font-serif text-2xl sm:text-3xl font-bold text-slate-900">{e > L - 1 ? `${C.title} — complete` : C.title}</h2>
           <div className="mt-1.5 flex flex-wrap items-center gap-2"><span data-testid="journey-grade" className="rounded-full bg-white border border-eq/15 text-eq-dark text-[11px] font-semibold px-2.5 py-0.5">{C.grade}</span><span className="text-xs text-slate-500">{C.focusLine}</span></div>
           <p data-testid="journey-summary" className="mt-1 text-sm text-slate-600">{sub}</p>
         </div>
-        <span data-testid="journey-day-badge" className="rounded-full bg-eq-soft text-eq-dark font-semibold text-sm px-4 py-1.5 whitespace-nowrap">{e > 13 ? "Journey complete" : `Day ${today + 1} of 14`}</span>
+        <span data-testid="journey-day-badge" className="rounded-full bg-eq-soft text-eq-dark font-semibold text-sm px-4 py-1.5 whitespace-nowrap">{e > L - 1 ? "Journey complete" : `Day ${today + 1} of ${L}`}</span>
       </div>
       <div data-testid="journey-stage-progress" className="mt-4 flex items-center gap-3 text-xs text-slate-600">
-        <div className="flex-1 h-2 rounded-full bg-white border border-eq/10 overflow-hidden"><div className="h-full bg-eq rounded-full transition-all duration-500" style={{ width: `${stage >= 14 ? 100 : ((done % PER_STAGE) / PER_STAGE) * 100}%` }} /></div>
+        <div className="flex-1 h-2 rounded-full bg-white border border-eq/10 overflow-hidden"><div className="h-full bg-eq rounded-full transition-all duration-500" style={{ width: `${stage >= 14 ? 100 : ((done % ps) / ps) * 100}%` }} /></div>
         <span data-testid="journey-next-stage" className="whitespace-nowrap">{stage >= 14 ? "Final stage reached" : `${need} more ${need === 1 ? "activity" : "activities"} to reach Stage ${stage + 1}`}</span>
       </div>
       <div className="mt-6 grid md:grid-cols-[1fr_2.6fr_1fr] gap-4">

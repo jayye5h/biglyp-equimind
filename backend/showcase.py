@@ -108,3 +108,82 @@ async def ensure_showcase_data(db) -> None:
         await db.reports.update_one({"id": doc["id"]}, {"$set": doc}, upsert=True)
 
     logger.info("Showcase data verified for %d pinned profiles (14-day & 7-day).", len(SHOWCASE_DAYS_AGO))
+
+
+async def ensure_counsellor_demo_data(db) -> None:
+    """Populate sample student cohort & showcase counselling sessions if missing.
+
+    Gives counsellors (Dr. Kavya Menon, Ms. Neha Kapoor, Mr. Rahul Iyer) a populated
+    Early Signs Dashboard, trend arrows, and active/completed sessions out of the box.
+    """
+    now_dt = datetime.now(timezone.utc)
+    if await db.users.count_documents({"sample": True}) == 0:
+        from scripts.seed_sample_cohort import COHORT, build_cohort
+        all_u, all_a, all_r = [], [], []
+        for prog in COHORT:
+            u, a, r = build_cohort(prog, now_dt)
+            all_u.extend(u)
+            all_a.extend(a)
+            all_r.extend(r)
+        if all_u:
+            await db.users.insert_many(all_u)
+        if all_a:
+            await db.assessments.insert_many(all_a)
+        if all_r:
+            await db.reports.insert_many(all_r)
+        logger.info("Seeded %d sample cohort students (%d check-ins) for counsellor dashboards.", len(all_u), len(all_r))
+
+    # Seed 2 upcoming + 1 completed demo session per counselling group if none exist
+    import uuid
+    session_plan = {
+        "equimind": ("stu-ananya", "stu-rohan", "cou-kavya"),
+        "mindmellow": ("mm-diya", "mm-aarav", "mm-neha"),
+        "mindedge": ("me-arjun", "me-riya", "me-rahul"),
+        "focusedge": ("fe-aarav", "fe-meher", "me-rahul"),
+    }
+    discussion = (
+        "We went over the plan together. Sleep and morning routine improved the most; evenings before tests are "
+        "still hard. We talked about breaking revision into 25-minute blocks and using the breathing exercise before starting. "
+        "Student felt more in control and was open about what still feels heavy."
+    )
+    next_steps = (
+        "1) Keep the fixed wake-up time on weekdays. 2) Two 25-minute study blocks each evening with a 5-minute break. "
+        "3) 4-7-8 breathing before tests. 4) Message a friend or family member twice this week. Check in again in two weeks."
+    )
+    for prog, (s14, s7, cou) in session_plan.items():
+        if await db.bookings.find_one({"demo_seed": prog}):
+            continue
+        # Upcoming confirmed sessions for the 7-day student and 14-day student
+        for uid, note in (
+            (s7, "Exams are piling up and I can't switch off at night. I'd like help making a study routine I can stick to."),
+            (s14, "I finished my 14-day plan and want to talk about keeping up this momentum."),
+        ):
+            slot = await db.slots.find_one(
+                {"counsellor_id": cou, "booked_by": None, "removed": {"$ne": True}, "start": {"$gt": now_dt.isoformat()}},
+                sort=[("start", 1)],
+            )
+            rep = await db.reports.find_one({"user_id": uid, "demo_archived": {"$ne": True}}, {"_id": 0, "id": 1}, sort=[("created_at", -1)])
+            if slot and rep:
+                bid = str(uuid.uuid4())
+                await db.slots.update_one({"id": slot["id"]}, {"$set": {"booked_by": uid, "booking_id": bid}})
+                await db.bookings.insert_one({
+                    "id": bid, "student_id": uid, "counsellor_id": cou, "slot_id": slot["id"], "kind": "slot",
+                    "status": "confirmed", "note": note, "preferred": "", "report_id": rep["id"],
+                    "counsellor_note": "", "created_at": now_dt.isoformat(), "demo_seed": prog,
+                })
+        # One completed past session with discussion + next steps
+        start = (now_dt - timedelta(days=4)).replace(hour=8, minute=30, second=0, microsecond=0)
+        rep = await db.reports.find_one({"user_id": s14, "demo_archived": {"$ne": True}}, {"_id": 0, "id": 1}, sort=[("created_at", -1)])
+        if rep:
+            sid, bid = str(uuid.uuid4()), str(uuid.uuid4())
+            await db.slots.insert_one({
+                "id": sid, "counsellor_id": cou, "start": start.isoformat(), "minutes": 30,
+                "mode": "In person · Wellness Centre", "booked_by": s14, "booking_id": bid, "demo_past": True,
+            })
+            await db.bookings.insert_one({
+                "id": bid, "student_id": s14, "counsellor_id": cou, "slot_id": sid, "kind": "slot", "status": "completed",
+                "note": "Evenings before tests feel overwhelming. I'd like some help with that.", "preferred": "",
+                "report_id": rep["id"], "counsellor_note": "Engaged well. Follow up after the next test week.",
+                "discussion": discussion, "next_steps": next_steps,
+                "created_at": (start - timedelta(days=2)).isoformat(), "demo_seed": prog,
+            })

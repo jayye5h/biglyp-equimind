@@ -31,7 +31,8 @@ WHY = {
 
 def enrich_plan(plan: list, C=None) -> list:
     why = getattr(C, "WHY", WHY)
-    return [{**a, "why": why.get(a["id"], "")} for a in plan]
+    # preserve existing `why` on counsellor-assigned activities whose id won't be in WHY
+    return [{**a, "why": why.get(a["id"]) or a.get("why", "")} for a in plan]
 
 
 def next_activities(report: dict, limit: int = 3, C=None) -> list:
@@ -49,3 +50,49 @@ def next_activities(report: dict, limit: int = 3, C=None) -> list:
             if len(out) < limit and a["id"] not in taken and a["id"] not in {x["id"] for x in out}:
                 out.append({**a, "why": WHY_.get(a["id"], "")})
     return out[:limit]
+
+
+
+def _round_pool(report: dict, C=None) -> list:
+    """All candidate activities drawn from the student's focus (priority) areas, interleaved
+    round-robin so the mix spans areas. Deduped, raw activity dicts (no 'why')."""
+    ACTIVITIES_ = getattr(C, "ACTIVITIES", ACTIVITIES)
+    pools = [ACTIVITIES_.get(a, []) for a in report.get("priorities", [])]
+    # fall back to every area if the report has no priorities
+    if not any(pools):
+        pools = list(ACTIVITIES_.values())
+    out, seen, i = [], set(), 0
+    while any(i < len(p) for p in pools):
+        for p in pools:
+            if i < len(p) and p[i]["id"] not in seen:
+                seen.add(p[i]["id"])
+                out.append(dict(p[i]))
+        i += 1
+    return out
+
+
+def next_round_plan(report: dict, choice: str, seed: int = 0, C=None) -> list:
+    """Build the activity list for the next 14-day round.
+    - 'three': 3 activities a day (from focus areas; 'seed' rotates the set on refresh)
+    - 'same' : 5 activities a day (from focus areas; 'seed' rotates the set on refresh)
+    - 'new'  : keep all current activities and add 2 fresh ones from focus areas
+    """
+    plan = [dict(a) for a in report.get("plan", [])]
+    for a in plan:
+        a.pop("why", None)
+    if choice == "new":
+        taken = {a["id"] for a in plan}
+        extra = [a for a in _round_pool(report, C) if a["id"] not in taken][:2]
+        return plan + extra
+    n = 3 if choice == "three" else 5
+    pool = _round_pool(report, C)
+    if len(pool) <= n:
+        # not enough variety to rotate — keep the current plan trimmed/padded from the pool
+        base = plan[:n]
+        if len(base) < n:
+            have = {a["id"] for a in base}
+            base += [a for a in pool if a["id"] not in have][: n - len(base)]
+        return base
+    start = (seed or 0) % len(pool)
+    rotated = pool[start:] + pool[:start]
+    return rotated[:n]

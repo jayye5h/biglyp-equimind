@@ -7,7 +7,7 @@ const isFE = (r) => r?.programme === "focusedge";
 const isME = (r) => r?.programme === "mindedge" || isFE(r);
 
 const feTiers = (r) => [
-  { t: "1. Yourself", art: "help_self", c: "bg-eq-soft text-eq-dark", d: `The 14-day plan is yours — ${r.plan.map((a) => a.short.toLowerCase()).join(", ")}. Start today, however small.` },
+  { t: "1. Yourself", art: "help_self", c: "bg-eq-soft text-eq-dark", d: (r.plan || []).length ? `The 14-day plan is yours — ${(r.plan || []).map((a) => a.short.toLowerCase()).join(", ")}. Start today, however small.` : "Your 14-day plan is being prepared by your counsellor. Start today, however small." },
   { t: "2. Parent / guardian", art: "help_trusted", c: "bg-[#fef3c7] text-[#92400e]", d: "Help with setup (a quiet study spot, phone rules, bedtime), gentle reminders, and sitting nearby while you study. For anything about meals, sleep, screens or doctor visits — go to them first." },
   { t: "3. Your teacher", art: "help_campus", c: "bg-[#e9f7f1] text-[#2e7c63]", d: "Can help by writing instructions down, letting you sit near the front, repeating things, giving extra time and checking in with you. You can ask a kind teacher 'can you tell me what I missed?' without feeling bad." },
   { t: "4. School counsellor / doctor", art: "help_pro", c: r.path === 2 ? "bg-[#c2410c] text-white" : "bg-[#fff0ee] text-[#c2410c]", strong: r.path === 2,
@@ -15,7 +15,7 @@ const feTiers = (r) => [
 ];
 
 const tiers = (r) => isFE(r) ? feTiers(r) : [
-  { t: "1. Yourself", art: "help_self", c: "bg-eq-soft text-eq-dark", d: `Your 14-day plan: ${r.plan.map((a) => a.short.toLowerCase()).join(", ")}. Start today.` },
+  { t: "1. Yourself", art: "help_self", c: "bg-eq-soft text-eq-dark", d: (r.plan || []).length ? `Your 14-day plan: ${(r.plan || []).map((a) => a.short.toLowerCase()).join(", ")}. Start today.` : "Your 14-day plan is being prepared by your counsellor. Start today." },
   isME(r)
     ? { t: "2. A trusted adult", art: "help_trusted", c: "bg-[#fef3c7] text-[#92400e]", d: "Parent, aunt / uncle, elder cousin, class teacher. For peer problems, home tension, self-worth hits, exam anxiety. Ask for 15 quiet minutes — tell them you just want to be heard, not fixed." }
     : { t: "2. One trusted person", art: "help_trusted", c: "bg-[#fef3c7] text-[#92400e]", d: `Family or a close friend. For ${brandOf(r).key === "mindmellow" ? "breakup fallout, money / future worry" : "money worry, homesickness"}, or feeling alone with it. A call home that includes one real thing — not just 'all fine'.` },

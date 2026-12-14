@@ -79,8 +79,8 @@ def build_router(db, current_user, student_user):
         date = datetime.now(IST).date().isoformat()
         title, body = MESSAGES[slot]
         n = 0
-        async for u in db.users.find({"role": "student"}, {"_id": 0, "id": 1}):
-            rep = await db.reports.find_one({"user_id": u["id"]}, {"_id": 0, "created_at": 1, "logged_days": 1}, sort=[("created_at", -1)])
+        async for u in db.users.find({"role": "student", "sample": {"$ne": True}}, {"_id": 0, "id": 1}):  # sample students never get reminders
+            rep = await db.reports.find_one({"user_id": u["id"], "demo_archived": {"$ne": True}}, {"_id": 0, "created_at": 1, "logged_days": 1}, sort=[("created_at", -1)])
             day = pending_today(rep)
             if day is None:
                 continue

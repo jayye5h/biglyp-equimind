@@ -7,7 +7,7 @@ import re
 import secrets
 import uuid
 from contextlib import suppress
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Dict, Optional, List, Any
 
@@ -29,7 +29,7 @@ from media_seed import SEED_MEDIA  # noqa: E402
 from wellness import today_plan, all_reads  # noqa: E402
 import games as games_lib  # noqa: E402
 import programmes  # noqa: E402
-from plan_theory import enrich_plan, next_activities  # noqa: E402
+from plan_theory import enrich_plan, next_activities, next_round_plan  # noqa: E402
 import counselling  # noqa: E402
 import push_notify  # noqa: E402
 import notify  # noqa: E402
@@ -71,7 +71,12 @@ async def ensure_indexes() -> None:
 
 app = FastAPI()
 api = APIRouter(prefix="/api")
-TICK_RE = re.compile(r"^[0-4]-([0-9]|1[0-3])$")
+TICK_RE = re.compile(r"^([0-6])-([0-9]|[12][0-9])$")  # activity 0-6, day 0-29 (checked against plan length)
+
+
+def plan_days(r: dict) -> int:
+    """Plan length in days: 14 by default; a counsellor can set 3-30 days for their plan."""
+    return int((r or {}).get("plan_days") or 14)
 
 
 def now():
@@ -121,6 +126,91 @@ class ProgressIn(BaseModel):
     feedback: Optional[Dict[str, Any]] = None
 
 
+class NextRoundIn(BaseModel):
+    choice: str  # "three" | "same" | "new"
+    seed: int = 0
+
+
+class SeedProfileIn(BaseModel):
+    uid: str
+    state: str  # "fresh" | "day7" | "day14" | "day15"
+
+
+# --------------- demo progress data for admin seed-profile ---------------
+_SEED_ROWS_14 = [
+    (2, [1, 1, 0, 1, 0], 6, "restless"), (2, [1, 1, 1, 0, 0], 6, "okay"),
+    (1, [1, 0, 1, 0, 0], 7, "drained"), (2, [1, 1, 1, 1, 0], 6, "better"),
+    (3, [1, 1, 1, 1, 1], 5, "focused"), (2, [1, 1, 0, 1, 1], 5, "mixed"),
+    (3, [1, 1, 1, 0, 1], 4, "calm"), (3, [1, 1, 1, 1, 1], 4, "motivated"),
+    (3, [1, 1, 1, 1, 0], 4, "steady"), (4, [1, 1, 1, 1, 1], 3, "happy"),
+    (3, [1, 1, 1, 1, 1], 3, "confident"), (4, [1, 1, 1, 0, 1], 3, "energetic"),
+    (4, [1, 1, 1, 1, 1], 2, "proud"), (4, [1, 1, 1, 1, 1], 2, "ready"),
+]
+_FB = [("a_lot", "better", ""), ("a_little", "same", ""), ("a_lot", "better", ""), ("a_little", "same", "")]
+
+
+def _build_seed_progress(rows, plan=None):
+    once = {i for i, p in enumerate(plan or []) if "once this" in (p.get("time") or "")}
+    used = set()
+    ticks, moods, notes, feedback = [], {}, {}, {}
+    for d, (mood, done, stress, feeling) in enumerate(rows):
+        for i, v in enumerate(done):
+            if v and not (i in once and i in used):
+                ticks.append(f"{i}-{d}")
+                used.add(i)
+        moods[str(d)] = mood
+        notes[str(d)] = {"stress": stress, "feeling": feeling}
+        if any(done):
+            h, f, c = _FB[d % 4]
+            feedback[str(d)] = {"helpful": h, "feel": f, "comment": c}
+    return {"ticks": ticks, "moods": moods, "daily_notes": notes, "feedback": feedback,
+            "logged_days": list(range(len(rows))), "tracker": {}, "reflections": {}}
+
+
+@api.post("/admin/seed-profile")
+async def seed_profile(body: SeedProfileIn, _: dict = Depends(admin_user)):
+    """Reset a demo student's profile to a specific state (fresh / day7 / day14 / day15).
+    Continuation rounds are soft-archived (demo_archived=True) so original report becomes latest."""
+    if body.state not in ("fresh", "day7", "day14", "day15"):
+        raise HTTPException(422, "state must be fresh, day7, day14 or day15")
+    # get the original (oldest, non-continuation, non-counsellor_assigned) report
+    r = await db.reports.find_one(
+        {
+            "user_id": body.uid,
+            "kind": {"$nin": ["continuation", "counsellor_assigned"]},
+            "demo_archived": {"$ne": True},
+        },
+        {"_id": 0, "id": 1, "plan": 1},
+        sort=[("created_at", 1)],
+    )
+    if not r:
+        return {"ok": True, "needs_assessment": True, "message": "No report found — user must take an assessment first"}
+    if body.state == "fresh":
+        created = now().isoformat()
+        progress = {"ticks": [], "moods": {}, "daily_notes": {}, "feedback": {}, "logged_days": [], "tracker": {}, "reflections": {}}
+    elif body.state == "day7":
+        rows = _SEED_ROWS_14[:7]
+        created = (now() - timedelta(days=7, hours=2)).isoformat()
+        progress = _build_seed_progress(rows, r.get("plan") or [])
+    elif body.state == "day14":
+        rows = _SEED_ROWS_14
+        created = (now() - timedelta(days=14, hours=2)).isoformat()
+        progress = _build_seed_progress(rows, r.get("plan") or [])
+    else:  # day15 — popup shows on next login
+        rows = _SEED_ROWS_14
+        created = (now() - timedelta(days=15)).isoformat()
+        progress = _build_seed_progress(rows, r.get("plan") or [])
+    # Archive ALL other reports for this user (continuation, counsellor_assigned, etc.)
+    # so the seeded original report is the only one visible to the student.
+    archive_ts = (datetime.fromisoformat(created.replace("Z", "+00:00")) - timedelta(days=1)).isoformat()
+    await db.reports.update_many(
+        {"user_id": body.uid, "id": {"$ne": r["id"]}},
+        {"$set": {"demo_archived": True, "created_at": archive_ts}},
+    )
+    await db.reports.update_one({"id": r["id"]}, {"$set": {"created_at": created, **progress}})
+    return {"ok": True, "needs_assessment": False, "message": f"Profile set to {body.state}"}
+
+
 @api.get("/")
 async def root():
     return {"message": "EquiMind API"}
@@ -133,10 +223,11 @@ def _user_with_meta(user: dict) -> dict:
 
 @api.get("/auth/demo-users")
 async def demo_users():
-    return [
-        {**{k: u.get(k, "") for k in ("id", "role", "name", "program", "year", "level", "programme")}, "showcase": showcase.showcase_tier(u.get("id"))}
-        for u in programmes.DEMO_USERS
-    ]
+    keys = ("id", "role", "name", "program", "year", "level", "programme")
+    out = [{**{k: u.get(k, "") for k in keys}, "showcase": showcase.showcase_tier(u.get("id"))} for u in programmes.DEMO_USERS]
+    # students added by a counsellor also appear on their programme's demo login list
+    added = await db.users.find({"added_by": {"$exists": True}, "role": "student"}, {"_id": 0}).sort("added_at", 1).to_list(500)
+    return out + [{**{k: u.get(k, "") for k in keys}, "added_by_counsellor": True} for u in added]
 
 
 @api.post("/auth/demo-login")
@@ -185,6 +276,14 @@ def _public_assessment(a: dict) -> dict:
 
 @api.post("/assessments/start")
 async def start_assessment(user: dict = Depends(student_user)):
+    return await _start_assessment(user)
+
+
+async def _start_assessment(user: dict, by_counsellor: bool = False):
+    if not by_counsellor and not showcase.is_showcase(user["id"]):
+        cur = await db.reports.find_one({"user_id": user["id"], "demo_archived": {"$ne": True}}, {"_id": 0, "created_at": 1, "plan_days": 1}, sort=[("created_at", -1)])
+        if cur and (now() - datetime.fromisoformat(cur["created_at"])).days < plan_days(cur):
+            raise HTTPException(409, f"Your current {plan_days(cur)}-day plan is still running. A new assessment opens when it ends.")
     existing = await db.assessments.find_one({"user_id": user["id"], "status": "in_progress"}, {"_id": 0})
     if existing:
         return _public_assessment(existing)
@@ -216,6 +315,10 @@ async def start_assessment(user: dict = Depends(student_user)):
 
 @api.post("/assessments/{aid}/submit")
 async def submit_assessment(aid: str, body: SubmitIn, user: dict = Depends(student_user)):
+    return await _submit_assessment(aid, body, user)
+
+
+async def _submit_assessment(aid: str, body: SubmitIn, user: dict, taken_with: Optional[str] = None):
     a = await db.assessments.find_one({"id": aid, "user_id": user["id"]}, {"_id": 0})
     if not a:
         raise HTTPException(404, "Check-in not found")
@@ -240,15 +343,31 @@ async def submit_assessment(aid: str, body: SubmitIn, user: dict = Depends(stude
         note = (f"Context: the student lives away from their parents ({ctx['labels']['living']}); talks to family/childhood friends: "
                 f"{ctx['labels']['contact'] or 'not said'}; felt lonely: {ctx['labels']['lonely'] or 'not said'}. "
                 + ("Gently acknowledge that distance from family can add to stress and loneliness." if ctx["detachment"] else ""))
+    cctx = await counselling.counsellor_context(db, user["id"])
+    if cctx:
+        note = (note + "\n" if note else "") + counselling.context_note(cctx)
     narr = await write_narrative(first, result, C, note)
-    prev = await db.reports.find_one({"user_id": user["id"]}, {"_id": 0, "areas": 1, "overall": 1, "created_at": 1}, sort=[("created_at", -1)])
+    if cctx and narr.get("source") == "template":
+        narr = await write_narrative(first, result, C, note)  # one retry so the counsellor work is acknowledged
+    if cctx and narr.get("source") == "template":
+        top = max(cctx["activities"], key=lambda x: x["days_done"], default=None)
+        narr["narrative"] += (f" Alongside this, you worked with {cctx.get('counsellor_name') or 'your counsellor'} and checked in on "
+                              f"{cctx['days_logged']} of {cctx['plan_days']} days" + (f", keeping up {top['name']} on {top['days_done']} days." if top and top["days_done"] else "."))
+    prev = await db.reports.find_one({"user_id": user["id"], "areas.0": {"$exists": True}, "demo_archived": {"$ne": True}}, {"_id": 0, "areas": 1, "overall": 1, "created_at": 1}, sort=[("created_at", -1)])
+    plan = build_plan(pages, C)
+    if cctx:
+        # keep up to 2 counsellor activities the student kept up (7+ of 14 days) in the new plan
+        kept = [a for a in cctx["activities"] if a["days_done"] >= max(1, cctx["plan_days"] / 2)][:2]
+        if kept:
+            plan = plan[:5 - len(kept)] + [{**a["activity"], "source": "counsellor"} for a in kept]
     report = {
         "id": str(uuid.uuid4()), "assessment_id": aid, "user_id": user["id"], "created_at": now().isoformat(),
         "kind": a["kind"], "version": f"{C.NAME} v4.0", "programme": C.PROGRAMME,
-        "student": {k: user[k] for k in ("name", "program", "level", "year", "institution", "student_code")},
-        **result, "narrative": narr, "priority_pages": pages, "plan": build_plan(pages, C),
+        "student": {k: user.get(k, "") for k in ("name", "program", "level", "year", "institution", "student_code")},
+        **result, "narrative": narr, "priority_pages": pages, "plan": plan,
         "body_pattern": body_pattern(result, C), "previous": showcase.anchor_report(prev, user_id=user["id"]),
         "ticks": [], "moods": {}, "tracker": {}, "reflections": {}, "context": ctx,
+        "counsellor_context": cctx, "taken_with_counsellor": taken_with,
     }
     if showcase.is_showcase(user["id"]):
         # Keep the showcase 14-day and 7-day profiles untouched; store preview separately
@@ -264,8 +383,9 @@ async def submit_assessment(aid: str, body: SubmitIn, user: dict = Depends(stude
 
 @api.get("/reports")
 async def list_reports(user: dict = Depends(student_user)):
-    rows = await db.reports.find({"user_id": user["id"]}, {"_id": 0, "id": 1, "created_at": 1, "overall": 1, "path": 1,
-                                                           "areas": 1, "priorities": 1, "ticks": 1, "kind": 1, "programme": 1}).sort("created_at", -1).to_list(100)
+    rows = await db.reports.find({"user_id": user["id"], "demo_archived": {"$ne": True}},
+                                  {"_id": 0, "id": 1, "created_at": 1, "overall": 1, "path": 1,
+                                   "areas": 1, "priorities": 1, "ticks": 1, "kind": 1, "programme": 1, "plan_days": 1, "plan": 1}).sort("created_at", -1).to_list(100)
     return [showcase.anchor_report(r, user_id=user["id"]) for r in rows]
 
 
@@ -287,32 +407,43 @@ async def get_report(rid: str, user: dict = Depends(current_user)):
     r["scripts"] = C.SCRIPTS
     r["plan"] = enrich_plan(r.get("plan", []), C)
     r["next_activities"] = next_activities(r, C=C)
+    if r.get("kind") == "counsellor_assigned" and r.get("booking_id"):
+        b = await db.bookings.find_one({"id": r["booking_id"]}, {"_id": 0, "discussion": 1, "next_steps": 1, "counsellor_id": 1, "slot_id": 1})
+        if b:
+            cou = await db.users.find_one({"id": b.get("counsellor_id")}, {"_id": 0, "name": 1})
+            slot = await db.slots.find_one({"id": b.get("slot_id")}, {"_id": 0, "start": 1}) if b.get("slot_id") else None
+            r["session_notes"] = {"counsellor_id": b.get("counsellor_id"), "counsellor_name": (cou or {}).get("name"),
+                                  "discussion": b.get("discussion", ""), "next_steps": b.get("next_steps", ""),
+                                  "date": (slot or {}).get("start")}
     return r
 
 
 @api.patch("/reports/{rid}/progress")
 async def update_progress(rid: str, body: ProgressIn, user: dict = Depends(student_user)):
     upd = body.model_dump(exclude_none=True)
-    if body.moods is not None and any(v not in (0, 1, 2, 3, 4) or not k.isdigit() or not 0 <= int(k) <= 13 for k, v in body.moods.items()):
-        raise HTTPException(422, "Mood must be 0-4 for days 0-13")
-    if body.logged_days is not None and any(d < 0 or d > 13 for d in body.logged_days):
-        raise HTTPException(422, "Logged days must be 0-13")
+    cur = await db.reports.find_one({"id": rid, "user_id": user["id"]}, {"_id": 0, "plan_days": 1, "plan": 1})
+    if not cur and showcase.is_showcase(user["id"]):
+        cur = await db.demo_previews.find_one({"id": rid, "user_id": user["id"]}, {"_id": 0, "plan_days": 1, "plan": 1})
+    if not cur:
+        raise HTTPException(404, "Report not found")
+    last = plan_days(cur) - 1
+    if body.moods is not None and any(v not in (0, 1, 2, 3, 4) or not k.isdigit() or not 0 <= int(k) <= last for k, v in body.moods.items()):
+        raise HTTPException(422, f"Mood must be 0-4 for days 0-{last}")
+    if body.logged_days is not None and any(d < 0 or d > last for d in body.logged_days):
+        raise HTTPException(422, f"Logged days must be 0-{last}")
     if body.logged_days is not None:
         upd["logged_days"] = sorted(set(body.logged_days))
-    if body.ticks is not None and any(not TICK_RE.match(t) for t in body.ticks):
+    if body.ticks is not None and any(not (m := TICK_RE.match(t)) or int(m.group(2)) > last for t in body.ticks):
         raise HTTPException(422, "Invalid tick")
     if body.ticks is not None:
         upd["ticks"] = list(dict.fromkeys(body.ticks))
-    if body.ticks is not None and len(body.ticks) > 70:
+    if body.ticks is not None and len(body.ticks) > 7 * (last + 1):
         raise HTTPException(422, "Too many ticks")
     if len(str(body.tracker or "")) + len(str(body.reflections or "")) + len(str(body.daily_notes or "")) + len(str(body.feedback or "")) > 30000:
         raise HTTPException(422, "Entries are too long")
     if not upd:
         raise HTTPException(400, "Nothing to update")
     if showcase.is_showcase(user["id"]):
-        exists = await db.reports.find_one({"id": rid, "user_id": user["id"]}, {"_id": 0, "id": 1}) or await db.demo_previews.find_one({"id": rid, "user_id": user["id"]}, {"_id": 0, "id": 1})
-        if not exists:
-            raise HTTPException(404, "Report not found")
         return {"ok": True}
     res = await db.reports.update_one({"id": rid, "user_id": user["id"]}, {"$set": upd})
     if not res.matched_count:
@@ -323,8 +454,59 @@ async def update_progress(rid: str, body: ProgressIn, user: dict = Depends(stude
     return {"ok": True}
 
 
+VALID_CHOICES = ("three", "same", "new")
+
+
+@api.get("/reports/{rid}/round-plan")
+async def round_plan_preview(rid: str, choice: str = "same", seed: int = 0, user: dict = Depends(student_user)):
+    """Preview the activity list for the next 14-day round (used by the Day-15 pop-up, incl. 'Refresh activities')."""
+    if choice not in VALID_CHOICES:
+        raise HTTPException(422, "Invalid choice")
+    r = await db.reports.find_one({"id": rid, "user_id": user["id"]}, {"_id": 0})
+    if not r:
+        raise HTTPException(404, "Report not found")
+    C = programmes.get(r.get("programme"))
+    plan = next_round_plan(r, choice, seed, C)
+    return {"choice": choice, "seed": seed, "activities": enrich_plan(plan, C)}
+
+
+@api.post("/reports/{rid}/start-round")
+async def start_next_round(rid: str, body: NextRoundIn, user: dict = Depends(student_user)):
+    """Begin a fresh 14-day round (Days 15-28) from the student's chosen next-step option."""
+    if body.choice not in VALID_CHOICES:
+        raise HTTPException(422, "Invalid choice")
+    prev = await db.reports.find_one({"id": rid, "user_id": user["id"]}, {"_id": 0})
+    if not prev:
+        raise HTTPException(404, "Report not found")
+    # guard: don't spawn a round from a report that already has a newer (non-archived) round
+    newer = await db.reports.count_documents({"user_id": user["id"], "created_at": {"$gt": prev["created_at"]}, "demo_archived": {"$ne": True}})
+    if newer:
+        raise HTTPException(409, "A newer check-in already exists")
+    C = programmes.get(prev.get("programme"))
+    plan = next_round_plan(prev, body.choice, body.seed, C)
+    new = dict(prev)
+    new.pop("_id", None)
+    new.update({
+        "id": str(uuid.uuid4()), "created_at": now().isoformat(), "plan": plan,
+        "kind": "continuation", "round": int(prev.get("round", 1)) + 1, "parent_id": prev["id"],
+        "next_choice": body.choice,
+        "ticks": [], "moods": {}, "tracker": {}, "reflections": {}, "daily_notes": {}, "feedback": {}, "logged_days": [],
+        "previous": {"areas": prev.get("areas"), "overall": prev.get("overall"), "created_at": prev.get("created_at")},
+    })
+    await db.reports.insert_one(dict(new)) if not showcase.is_showcase(user["id"]) else await db.demo_previews.insert_one({**new, "is_preview": True})
+    if not showcase.is_showcase(user["id"]):
+        await db.reports.update_one({"id": prev["id"]}, {"$set": {"next_choice": body.choice, "round_started": True}})
+    new["body_table"] = C.BODY_TABLE
+    new["scripts"] = C.SCRIPTS
+    new["plan"] = enrich_plan(new.get("plan", []), C)
+    new["next_activities"] = next_activities(new, C=C)
+    return new
+
+
+
 async def _latest_report(user_id: str):
-    rep = await db.reports.find_one({"user_id": user_id}, {"_id": 0, "created_at": 1, "moods": 1, "priorities": 1, "programme": 1}, sort=[("created_at", -1)])
+    rep = await db.reports.find_one({"user_id": user_id, "demo_archived": {"$ne": True}},
+                                    {"_id": 0, "created_at": 1, "moods": 1, "priorities": 1, "programme": 1}, sort=[("created_at", -1)])
     return showcase.anchor_report(rep, user_id=user_id)
 
 
@@ -418,6 +600,8 @@ async def admin_stats(programme: str = "equimind", _: dict = Depends(admin_user)
     C = programmes.get(programme)
     prog_areas = C.AREAS
     q = {"programme": {"$in": [None, "equimind"]}} if C.PROGRAMME == "equimind" else {"programme": C.PROGRAMME}
+    q["areas.0"] = {"$exists": True}  # skip counsellor-only plans (no digital assessment)
+    q["demo_archived"] = {"$ne": True}
     rows = await db.reports.find(q, {"_id": 0, "areas": 1, "overall": 1, "path": 1, "user_id": 1, "priorities": 1}).sort("created_at", -1).to_list(5000)
     total = len(rows)
     latest = {}
@@ -450,6 +634,24 @@ async def admin_activities(programme: str = "equimind", _: dict = Depends(admin_
 
 _cou_router, counsellor_user = counselling.build_router(db, current_user, student_user)
 api.include_router(_cou_router)
+
+
+async def _added_student(uid: str, cou: dict) -> dict:
+    """A counsellor may run the check-in only for students added by their counselling group."""
+    u = await db.users.find_one({"id": uid, "role": "student", "added_by": {"$exists": True}, "programme": programmes.peer_q(cou)}, {"_id": 0})
+    if not u:
+        raise HTTPException(404, "Student not found (only students you added can take the check-in on your device)")
+    return u
+
+
+@api.post("/counsellor/students/{uid}/assessments/start")
+async def counsellor_start_assessment(uid: str, user: dict = Depends(counsellor_user)):
+    return await _start_assessment(await _added_student(uid, user), by_counsellor=True)
+
+
+@api.post("/counsellor/students/{uid}/assessments/{aid}/submit")
+async def counsellor_submit_assessment(uid: str, aid: str, body: SubmitIn, user: dict = Depends(counsellor_user)):
+    return await _submit_assessment(aid, body, await _added_student(uid, user), taken_with=user["id"])
 api.include_router(push_notify.build_router(db, current_user, student_user))
 api.include_router(games_lib.build_router(db, admin_user, current_user))
 api.include_router(notify.build_router(db, current_user, admin_user))
@@ -498,6 +700,7 @@ async def startup():
     app.state.index_task = asyncio.create_task(ensure_indexes())
     await seed_users()
     await showcase.ensure_showcase_data(db)
+    await showcase.ensure_counsellor_demo_data(db)
 
 
 @app.on_event("shutdown")

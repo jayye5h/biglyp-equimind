@@ -4,12 +4,14 @@ import { Download, ArrowLeft, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { AppHeader } from "@/components/Shell";
 import { ReportPages, reportSections } from "@/components/report/ReportPages";
+import { PlanPage } from "@/components/report/PlanTrack";
 import { exportPdf } from "@/components/report/exportPdf";
 import { api, errMsg } from "@/lib/api";
 import { FEATURE_TONES, TONE_SETS, savedTone, toneVars, brandNow, toneStoreKey } from "@/lib/featureTones";
 import { useAuth } from "@/lib/auth";
 import { BRANDS } from "@/lib/brand";
 import { ReportBrandCtx } from "@/components/report/PageShell";
+import { SessionNotesCard, CounsellorRecapCard } from "@/components/report/CounsellorNotes";
 
 const TonePicker = ({ tone, setTone, brand }) => (
   <div data-testid="feature-tone-picker" className="mb-6 rounded-2xl bg-white border border-eq/10 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center gap-4">
@@ -44,7 +46,20 @@ export default function ReportView() {
   const backLabel = isCounsellor ? "Student record" : "Dashboard";
 
   useEffect(() => {
-    api.get(`/reports/${id}`).then((res) => setR(res.data)).catch((e) => toast.error(errMsg(e)));
+    api.get(`/reports/${id}`).then((res) => {
+      // Normalize counsellor_assigned reports that may lack standard fields
+      const d = res.data;
+      setR({
+        ...d,
+        priority_pages: d.priority_pages || [],
+        resources: d.resources || [],
+        priorities: d.priorities || [],
+        scripts: d.scripts || [],
+        body_table: d.body_table || [],
+        narrative: d.narrative || { overview: "", loop: [] },
+        plan: d.plan || [],
+      });
+    }).catch((e) => toast.error(errMsg(e)));
   }, [id]);
 
   useEffect(() => {
@@ -81,7 +96,7 @@ export default function ReportView() {
   return (
     <ReportBrandCtx.Provider value={r ? BRANDS[rb] : null}>
     <div data-testid="report-view-page" className="min-h-screen">
-      <AppHeader>{download}</AppHeader>
+      <AppHeader>{r?.kind !== "counsellor_assigned" && download}</AppHeader>
       <main className="max-w-6xl mx-auto px-4 sm:px-8 py-8 grid lg:grid-cols-[220px_1fr] gap-8">
         <aside className="hidden lg:block">
           <div className="sticky top-24 space-y-1">
@@ -94,7 +109,9 @@ export default function ReportView() {
         <div className="min-w-0" style={toneVars(tone, rb)}>
           <Link to={backTo} className="lg:hidden mb-4 text-sm text-slate-500 inline-flex items-center gap-1.5"><ArrowLeft className="h-4 w-4" /> {backLabel}</Link>
           {r && <TonePicker tone={tone} setTone={chooseTone} brand={rb} />}
-          {r ? <ReportPages r={r} onSave={onSave} /> : <div className="h-96 rounded-[2rem] bg-white/60 animate-pulse" />}
+          {r?.kind === "counsellor_assigned"
+            ? <ReportBrandCtx.Provider value={BRANDS[rb] || BRANDS.equimind}><SessionNotesCard notes={r.session_notes} assessed={!!r.areas?.length} /><PlanPage r={r} n={1} total={1} /></ReportBrandCtx.Provider>
+            : r ? <><CounsellorRecapCard c={r.counsellor_context} /><ReportPages r={r} onSave={onSave} /></> : <div className="h-96 rounded-[2rem] bg-white/60 animate-pulse" />}
         </div>
       </main>
       {exporting && r && (

@@ -38,6 +38,8 @@ EVENTS = [
      "when": "Day 14, when Week 2 Progress and Your Next Steps open in the report"},
     {"id": "low_mood_alert", "name": "Low-mood alert to counsellor", "audience": "Counsellors",
      "when": "A student's recent daily moods average Rough or lower"},
+    {"id": "friend_concern", "name": "Help a Friend concern", "audience": "Student + counsellor",
+     "when": "A student flags a friend who may need help, or the counsellor moves the concern along"},
 ]
 EVENT_BY_ID = {e["id"]: e for e in EVENTS}
 SAMPLE_CONTACTS = {
@@ -233,11 +235,17 @@ async def sweep():
             await send("session_reminder", b["counsellor_id"], "Session in about an hour",
                        f"Your session with {stu.get('name', 'a student')} starts at {when}.", url="/counsellor", key=f"remind:{b['id']}:{slot['id']}:c")
         n += 1
-    async for u in _db.users.find({"role": "student"}, {"_id": 0, "id": 1}):
-        r = await _db.reports.find_one({"user_id": u["id"]}, {"_id": 0, "id": 1, "created_at": 1}, sort=[("created_at", -1)])
+    async for u in _db.users.find({"role": "student", "sample": {"$ne": True}}, {"_id": 0, "id": 1}):
+        r = await _db.reports.find_one({"user_id": u["id"], "demo_archived": {"$ne": True}}, {"_id": 0, "id": 1, "created_at": 1, "kind": 1, "plan_days": 1}, sort=[("created_at", -1)])
         if not r:
             continue
         e = int((now - datetime.fromisoformat(r["created_at"])).total_seconds() // 86400)
+        if r.get("kind") == "counsellor_assigned":  # counsellor plans have their own length and no week pages
+            pd = int(r.get("plan_days") or 14)
+            if e >= pd:
+                await send("week2_unlocked", u["id"], f"You finished your {pd}-day plan",
+                           "Choose your next step: talk to your counsellor again or take the digital check-in.", url="/dashboard", key=f"planend:{r['id']}")
+            continue
         if e >= 7:
             await send("week1_unlocked", u["id"], "Your Week 1 progress is ready",
                        "You've reached Day 7. Open your report to see how your first week went.", url=f"/report/{r['id']}#week-1", key=f"week1:{r['id']}")

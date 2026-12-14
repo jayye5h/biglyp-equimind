@@ -7,6 +7,7 @@ import { api, fmtDate, LEVEL_STYLE } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { ActionSections } from "@/components/DashboardActions";
 import { toast } from "sonner";
+import { planDays, cycleActive } from "@/lib/progress";
 import { DailyCheckin, pendingDay } from "@/components/DailyCheckin";
 import { useTheme } from "@/lib/theme";
 
@@ -14,6 +15,18 @@ const levelOf = (s) => (s < 35 ? "Needs care first" : s < 50 ? "Watch" : s < 65 
 
 export const LatestCard = ({ r }) => {
   const done = r.ticks?.length || 0;
+  const L = planDays(r);
+  if (!r.areas?.length) return (
+    <div data-testid="latest-report-card" className="rounded-[2rem] bg-white border border-violet-200 p-6 sm:p-8">
+      <span className="font-mono text-xs uppercase tracking-widest text-slate-400">{fmtDate(r.created_at)}</span>
+      <h3 className="mt-2 font-serif text-2xl font-bold text-slate-900">Your plan from your counsellor</h3>
+      <p className="mt-1 text-sm text-slate-600">You haven&apos;t taken the digital check-in yet. Your {L}-day plan comes from your session. After {L} days you can talk to your counsellor again or take the check-in.</p>
+      <div className="mt-5 flex flex-wrap gap-3">
+        <Link to={`/report/${r.id}`} data-testid="view-latest-report-btn" className="h-11 px-5 rounded-xl bg-eq text-white text-sm font-medium inline-flex items-center gap-2 hover:bg-eq-dark transition-colors"><FileText className="h-4 w-4" /> Open my plan</Link>
+        {!cycleActive(r) && <Link to="/check-in" data-testid="latest-take-checkin-btn" className="h-11 px-5 rounded-xl bg-white border border-eq/20 text-slate-700 text-sm font-medium inline-flex items-center gap-2 hover:border-eq/50 transition-colors">Take the digital check-in <ArrowRight className="h-4 w-4" /></Link>}
+      </div>
+    </div>
+  );
   const rd = r.programme === "focusedge" ? 14 : 30;
   const retake = new Date(new Date(r.created_at).getTime() + rd * 864e5);
   return (
@@ -33,7 +46,7 @@ export const LatestCard = ({ r }) => {
         </div>
         <div className="mt-6 flex flex-wrap gap-3">
           <Link to={`/report/${r.id}`} data-testid="view-latest-report-btn" className="h-11 px-5 rounded-xl bg-eq text-white text-sm font-medium inline-flex items-center gap-2 hover:bg-eq-dark transition-colors"><FileText className="h-4 w-4" /> Open report</Link>
-          <Link to={`/report/${r.id}#plan`} data-testid="view-plan-btn" className="h-11 px-5 rounded-xl bg-[#fff0ee] text-[#c2410c] text-sm font-medium inline-flex items-center gap-2 hover:bg-[#ffe4e0] transition-colors"><CalendarCheck className="h-4 w-4" /> 14-day plan · {done}/70 ticks</Link>
+          <Link to={`/report/${r.id}#plan`} data-testid="view-plan-btn" className="h-11 px-5 rounded-xl bg-[#fff0ee] text-[#c2410c] text-sm font-medium inline-flex items-center gap-2 hover:bg-[#ffe4e0] transition-colors"><CalendarCheck className="h-4 w-4" /> {L}-day plan · {done}/{(r.plan?.length || 5) * L} ticks</Link>
         </div>
         <p className="mt-4 text-xs text-slate-500 flex items-center gap-1.5"><RotateCcw className="h-3.5 w-3.5" /> Scheduled Day-{rd} retake: <b data-testid="day30-date">{fmtDate(retake.toISOString())}</b> (same 24 items for a fair comparison)</p>
       </div>
@@ -41,8 +54,9 @@ export const LatestCard = ({ r }) => {
   );
 };
 
-export const History = ({ reports }) => {
+export const History = ({ reports: all }) => {
   const { palette } = useTheme();
+  const reports = all.filter((r) => r.overall !== undefined && r.overall !== null);
   const data = [...reports].reverse().map((r, i) => ({ n: `#${i + 1}`, overall: r.overall }));
   return (
     <div className="grid lg:grid-cols-[1.2fr_1fr] gap-6">

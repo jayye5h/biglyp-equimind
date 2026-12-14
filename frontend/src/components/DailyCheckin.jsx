@@ -3,13 +3,14 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Check, X } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Student, MoodMeter, SceneProp, sceneFor } from "@/components/StudentAnimation";
-import { elapsedDays } from "@/lib/progress";
+import { elapsedDays, planDays } from "@/lib/progress";
 import { currentStage } from "@/lib/stages";
 
 export const pendingDay = (r) => {
   const e = elapsedDays(r);
-  if (e < 0 || e > 15) return null;
-  const d = Math.min(e, 13);
+  const L = planDays(r);
+  if (e < 0 || e > L + 1) return null;
+  const d = Math.min(e, L - 1);
   return (r.logged_days || []).includes(d) ? null : d;
 };
 

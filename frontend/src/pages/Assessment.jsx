@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, ArrowRight, Loader2, Leaf } from "lucide-react";
 import { toast } from "sonner";
 import { AppHeader } from "@/components/Shell";
 import { api, errMsg, AREA_COLORS } from "@/lib/api";
 
-const Intro = ({ kind, onBegin, n }) => (
+const Intro = ({ kind, onBegin, n, forName }) => (
   <div data-testid="checkin-intro" className="max-w-2xl mx-auto text-center eq-rise">
+    {forName && <p data-testid="counsellor-mode-notice" className="mb-6 text-sm rounded-xl bg-violet-50 border border-violet-200 text-violet-800 px-4 py-2 inline-block">Check-in for <b>{forName}</b> on your device. Hand the device over so they can answer privately.</p>}
     <span className="mx-auto h-16 w-16 rounded-full bg-eq-soft grid place-items-center eq-breathe"><Leaf className="h-7 w-7 text-eq" /></span>
     <h1 className="mt-8 font-serif text-4xl sm:text-5xl font-bold text-slate-900">Think about the <em className="text-eq">last two weeks.</em></h1>
     <p className="mt-5 text-slate-600 leading-relaxed">{n} short statements, one at a time. For each, choose how often it has been true for you. There are no right answers — and nothing here is shared without your consent.</p>
@@ -102,7 +103,11 @@ const Writing = () => {
 };
 
 export default function Assessment() {
+  const { uid } = useParams(); // set when a counsellor runs the check-in for a student they added
+  const base = uid ? `/counsellor/students/${uid}/assessments` : "/assessments";
+  const [forName, setForName] = useState("");
   const [a, setA] = useState(null);
+  const [locked, setLocked] = useState("");
   const [started, setStarted] = useState(false);
   const [ctx, setCtx] = useState({});
   const [aboutDone, setAboutDone] = useState(false);
@@ -112,14 +117,15 @@ export default function Assessment() {
   const nav = useNavigate();
 
   useEffect(() => {
-    api.post("/assessments/start").then((r) => {
+    if (uid) api.get(`/counsellor/students/${uid}`).then((r) => setForName(r.data.student.name)).catch(() => {});
+    api.post(`${base}/start`).then((r) => {
       setA(r.data);
       const saved = JSON.parse(localStorage.getItem(`eq-ans-${r.data.id}`) || "{}");
       setAnswers(saved);
       const firstOpen = r.data.items.findIndex((it) => saved[it.id] === undefined);
       setIdx(firstOpen === -1 ? r.data.items.length - 1 : firstOpen);
-    }).catch((e) => toast.error(errMsg(e)));
-  }, []);
+    }).catch((e) => { if (e?.response?.status === 409) setLocked(errMsg(e)); else toast.error(errMsg(e)); });
+  }, [uid, base]);
 
   const pick = useCallback((v) => {
     if (!a) return;
@@ -143,7 +149,7 @@ export default function Assessment() {
   const submit = async () => {
     setSubmitting(true);
     try {
-      const r = await api.post(`/assessments/${a.id}/submit`, { responses: answers, ...(a.context_questions?.length ? { context: ctx } : {}) });
+      const r = await api.post(`${base}/${a.id}/submit`, { responses: answers, ...(a.context_questions?.length ? { context: ctx } : {}) });
       localStorage.removeItem(`eq-ans-${a.id}`);
       nav(`/report/${r.data.id}`, { replace: true });
     } catch (e) {
@@ -168,7 +174,14 @@ export default function Assessment() {
         </div>
       )}
       <main className="px-4 sm:px-8 py-10 sm:py-14">
-        {!a ? <div className="max-w-2xl mx-auto h-80 rounded-[2rem] bg-white/60 animate-pulse" /> : submitting ? <Writing /> : !started ? <Intro kind={a.kind} n={a.items.length} onBegin={() => setStarted(true)} /> : a.context_questions?.length > 0 && !aboutDone ? <AboutYou qs={a.context_questions} ctx={ctx} setCtx={setCtx} onDone={() => setAboutDone(true)} /> : (
+        {locked ? (
+          <div data-testid="checkin-locked" className="max-w-xl mx-auto text-center rounded-[2rem] bg-white border border-eq/15 p-8 sm:p-10 eq-rise">
+            <div className="mx-auto h-12 w-12 rounded-2xl bg-eq-soft grid place-items-center"><Leaf className="h-6 w-6 text-eq-dark" /></div>
+            <h1 className="mt-4 font-serif text-2xl sm:text-3xl font-bold text-slate-900">Your plan is still running</h1>
+            <p className="mt-2 text-slate-600">{locked}</p>
+            <Link to="/dashboard" data-testid="checkin-locked-back" className="mt-6 h-11 px-6 rounded-xl bg-eq text-white text-sm font-medium inline-flex items-center gap-2 hover:bg-eq-dark"><ArrowLeft className="h-4 w-4" /> Back to my dashboard</Link>
+          </div>
+        ) : !a ? <div className="max-w-2xl mx-auto h-80 rounded-[2rem] bg-white/60 animate-pulse" /> : submitting ? <Writing /> : !started ? <Intro kind={a.kind} n={a.items.length} forName={forName} onBegin={() => setStarted(true)} /> : a.context_questions?.length > 0 && !aboutDone ? <AboutYou qs={a.context_questions} ctx={ctx} setCtx={setCtx} onDone={() => setAboutDone(true)} /> : (
           <>
             <Question item={a.items[idx]} idx={idx} total={total} scale={a.scale} value={answers[a.items[idx].id]} onPick={pick} />
             <div className="max-w-2xl mx-auto mt-6 flex justify-between">

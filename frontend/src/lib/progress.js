@@ -2,15 +2,21 @@ import { BANDS } from "@/components/report/PlanTrack";
 
 export const elapsedDays = (r) => Math.floor((Date.now() - new Date(r.created_at).getTime()) / 864e5);
 
+/** Length of the current plan in days: 14 by default, or what the counsellor set (3-30). */
+export const planDays = (r) => Number(r?.plan_days) || 14;
+
+/** True while the student is still inside their current plan (no new assessment during this time). */
+export const cycleActive = (r) => !!r && elapsedDays(r) < planDays(r);
+
 export const weekStats = (r, w) => {
   const ticks = new Set(r.ticks || []);
   const days = Array.from({ length: 7 }, (_, i) => w * 7 + i);
-  const acts = r.plan.map((a, i) => ({ short: a.short, name: a.name, done: days.filter((d) => ticks.has(`${i}-${d}`)).length }));
+  const acts = (r.plan || []).map((a, i) => ({ short: a.short, name: a.name, done: days.filter((d) => ticks.has(`${i}-${d}`)).length }));
   const total = acts.reduce((s, a) => s + a.done, 0);
   const moodVals = days.map((d) => (r.moods || {})[d]).filter((v) => BANDS[v]);
   const avgMood = moodVals.length ? moodVals.reduce((s, v) => s + v, 0) / moodVals.length : null;
   const sorted = [...acts].sort((a, b) => b.done - a.done);
-  const fullDays = days.filter((d) => r.plan.every((_, i) => ticks.has(`${i}-${d}`))).length;
+  const fullDays = days.filter((d) => (r.plan || []).every((_, i) => ticks.has(`${i}-${d}`))).length;
   return { acts, total, fullDays, pct: Math.round((total / 35) * 100), moodDays: moodVals.length, avgMood, best: sorted[0], hardest: sorted[sorted.length - 1] };
 };
 
@@ -69,7 +75,7 @@ export const nextStepsPlan = (r) => {
   const s2 = weekStats(r, 1);
   const t = trendInsights(r, s1, s2);
   const pct = Math.round(((s1.total + s2.total) / 70) * 100);
-  const ranked = r.plan.map((a, i) => ({ ...a, done: s1.acts[i].done + s2.acts[i].done })).sort((a, b) => b.done - a.done);
+  const ranked = (r.plan || []).map((a, i) => ({ ...a, done: s1.acts[i].done + s2.acts[i].done })).sort((a, b) => b.done - a.done);
   const first = r.student.name.split(" ")[0];
   let path = "same";
   if (s2.pct >= 80 && s2.fullDays >= 4) path = "new";
@@ -80,10 +86,10 @@ export const nextStepsPlan = (r) => {
     listTitle = "Your 3 daily activities for the next two weeks";
     items = ranked.slice(0, 3).map((a) => ({ id: a.id, name: a.name, time: a.time, note: `You managed this on ${a.done} of 14 days \u2014 it already fits your life.` }));
   } else if (path === "new") {
-    listTitle = "Keep these two, and add something new";
+    listTitle = "Keep your 5 habits, and add 2 new ones";
     const fresh = (r.next_activities || []).slice(0, 2);
     items = [
-      ...ranked.slice(0, 2).map((a) => ({ id: a.id, name: a.name, time: a.time, note: "Keep going \u2014 this habit is becoming part of you." })),
+      ...ranked.map((a) => ({ id: a.id, name: a.name, time: a.time, note: "Keep going \u2014 this habit is becoming part of you." })),
       ...fresh.map((a) => ({ id: a.id, name: `New: ${a.name}`, time: a.time, note: a.why })),
     ];
   } else {
@@ -93,7 +99,7 @@ export const nextStepsPlan = (r) => {
   const intro = path === "three"
     ? `${first}, you completed ${pct}% of your plan over 14 days. Keeping all five every day was hard \u2014 so for the next two weeks we suggest a lighter plan of three activities a day. Fewer habits done well beat many done sometimes.`
     : path === "new"
-      ? `${first}, you completed ${pct}% of your plan over 14 days \u2014 that's excellent. You're ready for a fresh challenge, so we suggest adding new activities while keeping your strongest habits.`
+      ? `${first}, you completed ${pct}% of your plan over 14 days \u2014 that's excellent. You're ready for a fresh challenge, so we suggest adding two new activities while keeping all five of your habits.`
       : `${first}, you completed ${pct}% of your plan over 14 days. Your rhythm is building, so the best next step is to continue with the same five habits for two more weeks.`;
   const closing = t.notMoving
     ? `Your mood or progress isn't moving as much as we'd hope yet \u2014 ${r.path === 2 ? "keep" : "consider booking"} a ${r.programme && r.programme !== "equimind" ? "school" : "campus"} counsellor appointment, and bring it forward. A plan not moving is information, not failure.`

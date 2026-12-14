@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { BarChart, Bar, XAxis, YAxis, ResponsiveContainer, Tooltip, Cell } from "recharts";
 import { Link } from "react-router-dom";
-import { Search, Lock, Clock, FileText, ArrowRight } from "lucide-react";
+import { Search, Lock, Clock, FileText, ArrowRight, Zap, User, CheckCircle2 } from "lucide-react";
+import { toast } from "sonner";
 import { AppHeader } from "@/components/Shell";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { api, AREA_COLORS } from "@/lib/api";
+import { api, AREA_COLORS, errMsg } from "@/lib/api";
 import { MediaManager } from "@/components/admin/MediaManager";
 import { GamesLibrary } from "@/components/admin/GamesLibrary";
 import { NotificationsManager } from "@/components/admin/NotificationsManager";
@@ -95,6 +96,97 @@ const Library = ({ prog }) => {
   );
 };
 
+const DEMO_PROFILES = [
+  { prog: "equimind",   uid: "stu-rohan",  name: "Rohan Verma",   detail: "MBA · 1st year · EquiMind",        accent: "#0ea5e9", home: "/equimind" },
+  { prog: "mindmellow", uid: "mm-diya",    name: "Diya Nair",     detail: "Class 11 · Commerce · MindMellow", accent: "#a78bfa", home: "/mindmellow" },
+  { prog: "mindedge",   uid: "me-arjun",   name: "Arjun Mehta",   detail: "Grade 9 · Section B · MindEdge",   accent: "#2a9d8f", home: "/mindedge" },
+  { prog: "focusedge",  uid: "fe-aarav",   name: "Aarav Sharma",  detail: "Grade 7 · Section B · FocusEdge",  accent: "#5a5fc8", home: "/focusedge" },
+];
+
+const STATES = [
+  { key: "fresh",  label: "Fresh profile",             desc: "No progress — just the assessment" },
+  { key: "day7",   label: "7-day feedback",             desc: "7 days logged, Day 8 pending" },
+  { key: "day14",  label: "14-day complete",            desc: "All 14 days done, journey finished" },
+  { key: "day15",  label: "15th day (next-step popup)", desc: "14 days done, 15 days elapsed — popup shows" },
+];
+
+const DemoProfileCard = ({ uid, name, detail, accent, home }) => {
+  const [busy, setBusy] = useState(null);
+  const [done, setDone] = useState(null);
+
+  const seed = async (state) => {
+    setBusy(state);
+    setDone(null);
+    try {
+      const res = await api.post("/admin/seed-profile", { uid, state });
+      if (res.data.needs_assessment) {
+        toast.error("No report found", { description: "This student has no assessment yet. Run the app seed first." });
+      } else {
+        setDone(state);
+        toast.success(`Profile set to "${STATES.find((s) => s.key === state)?.label}"`, {
+          description: `${name} is ready. Log in as this student to see the state.`,
+        });
+      }
+    } catch (e) {
+      toast.error(errMsg(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <div data-testid={`demo-profile-card-${uid}`} className="rounded-2xl bg-white border border-slate-200 overflow-hidden">
+      <div className="px-5 pt-5 pb-4 flex items-center gap-3" style={{ borderBottom: `2px solid ${accent}20` }}>
+        <span className="h-10 w-10 rounded-full grid place-items-center text-white text-sm font-bold shrink-0"
+          style={{ background: accent }}>{name[0]}</span>
+        <div>
+          <p className="font-semibold text-slate-900">{name}</p>
+          <p className="text-xs text-slate-500">{detail}</p>
+        </div>
+        <Link to={home} data-testid={`demo-login-link-${uid}`}
+          className="ml-auto text-xs font-medium inline-flex items-center gap-1 px-3 py-1.5 rounded-full border transition-colors hover:bg-slate-50"
+          style={{ color: accent, borderColor: `${accent}40` }}>
+          <User className="h-3 w-3" /> View app
+        </Link>
+      </div>
+      <div className="p-4 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        {STATES.map(({ key, label, desc }) => {
+          const active = done === key;
+          const loading = busy === key;
+          return (
+            <button key={key} data-testid={`seed-btn-${uid}-${key}`}
+              onClick={() => seed(key)}
+              disabled={busy !== null}
+              className={`group w-full text-left rounded-xl border px-4 py-3 transition-all disabled:opacity-50
+                ${active ? "border-green-400 bg-green-50" : "border-slate-200 hover:border-slate-300 hover:bg-slate-50"}`}>
+              <div className="flex items-center gap-2">
+                {active
+                  ? <CheckCircle2 className="h-4 w-4 text-green-500 shrink-0" />
+                  : <Zap className="h-4 w-4 shrink-0 transition-colors" style={{ color: busy === null ? accent : "#cbd5e1" }} />}
+                <span className={`text-sm font-semibold ${active ? "text-green-700" : "text-slate-800"}`}>
+                  {loading ? "Setting…" : label}
+                </span>
+              </div>
+              <p className="mt-0.5 text-xs text-slate-500 pl-6">{desc}</p>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+};
+
+const DemoProfiles = () => (
+  <div className="space-y-5">
+    <div className="rounded-2xl bg-amber-50 border border-amber-200 px-5 py-4 text-sm text-amber-800">
+      <strong>Demo tool — admin only.</strong> These buttons reset one demo student per product to a specific journey state. Use them to prepare the app for stakeholder demos or QA walkthroughs. After setting a state, click <em>View app</em> and log in as that student.
+    </div>
+    <div className="grid md:grid-cols-2 gap-5">
+      {DEMO_PROFILES.map((p) => <DemoProfileCard key={p.uid} {...p} />)}
+    </div>
+  </div>
+);
+
 const PROGS = [["equimind", "EquiMind", "University (UG / PG)"], ["mindmellow", "MindMellow", "Grades 11–12"], ["mindedge", "MindEdge", "Grades 9–10"], ["focusedge", "FocusEdge", "Grades 6–8 · focus"]];
 
 export default function Admin() {
@@ -132,6 +224,7 @@ export default function Admin() {
             <TabsTrigger data-testid="admin-tab-media" value="media" className="rounded-full data-[state=active]:bg-eq data-[state=active]:text-white px-4">Media</TabsTrigger>
             <TabsTrigger data-testid="admin-tab-games" value="games" className="rounded-full data-[state=active]:bg-eq data-[state=active]:text-white px-4">Games</TabsTrigger>
             <TabsTrigger data-testid="admin-tab-notifications" value="notifications" className="rounded-full data-[state=active]:bg-eq data-[state=active]:text-white px-4">Notifications</TabsTrigger>
+            <TabsTrigger data-testid="admin-tab-demo" value="demo" className="rounded-full data-[state=active]:bg-eq data-[state=active]:text-white px-4">Demo profiles</TabsTrigger>
           </TabsList>
           <TabsContent value="overview" className="mt-6"><Overview prog={prog} /></TabsContent>
           <TabsContent value="items" className="mt-6"><QuestionBank prog={prog} /></TabsContent>
@@ -139,6 +232,7 @@ export default function Admin() {
           <TabsContent value="media" className="mt-6"><MediaManager /></TabsContent>
           <TabsContent value="games" className="mt-6"><GamesLibrary /></TabsContent>
           <TabsContent value="notifications" className="mt-6"><NotificationsManager /></TabsContent>
+          <TabsContent value="demo" className="mt-6"><DemoProfiles /></TabsContent>
         </Tabs>
       </main>
     </div>

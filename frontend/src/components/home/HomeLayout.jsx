@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import { useState } from "react";
-import { Home, ClipboardCheck, BarChart3, PieChart, LayoutGrid, Headset, LogOut, UserCog } from "lucide-react";
+import { Home, ClipboardCheck, BarChart3, PieChart, LayoutGrid, Headset, LogOut, UserCog, HeartHandshake } from "lucide-react";
 import { Logo, ThemeToggle } from "@/components/Shell";
 import { NotificationBell } from "@/components/NotificationBell";
 import { ContactDialog } from "@/components/ContactDialog";
@@ -13,8 +13,16 @@ export const NAV = [
   { id: "journey", label: "My Journey", icon: BarChart3 },
   { id: "insights", label: "Insights", icon: PieChart },
   { id: "toolkit", label: "Toolkit", icon: LayoutGrid },
+  { id: "counsellor", label: "My Counsellor", icon: HeartHandshake },
+  { id: "friends", label: "Help a Friend", icon: HeartHandshake },
   { id: "support", label: "Support", icon: Headset },
 ];
+
+// Help a Friend + My Counsellor: not available in FocusEdge
+export const navFor = (user) => NAV.filter((n) => {
+  if ((n.id === "friends" || n.id === "counsellor") && (user?.programme || "equimind") === "focusedge") return false;
+  return true;
+});
 
 const NavButton = ({ n, active, onNav, compact }) => (
   <button data-testid={`${compact ? "mnav" : "nav"}-${n.id}`} onClick={() => onNav(n.id)}
@@ -26,6 +34,7 @@ const NavButton = ({ n, active, onNav, compact }) => (
 export const HomeLayout = ({ tab, onNav, pending, onBell, children }) => {
   const { user, logout } = useAuth();
   const [contact, setContact] = useState(false);
+  const nav = navFor(user);
   return (
     <div className="min-h-screen">
       <header className="sticky top-0 z-30 bg-eq-bg/85 backdrop-blur-xl">
@@ -45,10 +54,10 @@ export const HomeLayout = ({ tab, onNav, pending, onBell, children }) => {
             </DropdownMenu>
           </div>
         </div>
-        <nav className="lg:hidden flex gap-1 overflow-x-auto px-4 pb-3">{NAV.map((n) => <NavButton key={n.id} n={n} active={tab === n.id} onNav={onNav} compact />)}</nav>
+        <nav className="lg:hidden flex gap-1 overflow-x-auto px-4 pb-3">{nav.map((n) => <NavButton key={n.id} n={n} active={tab === n.id} onNav={onNav} compact />)}</nav>
       </header>
       <div className="max-w-7xl mx-auto px-4 sm:px-8 pb-16 grid lg:grid-cols-[210px_1fr] gap-8">
-        <aside className="hidden lg:block"><nav className="sticky top-24 space-y-1">{NAV.map((n) => <NavButton key={n.id} n={n} active={tab === n.id} onNav={onNav} />)}</nav></aside>
+        <aside className="hidden lg:block"><nav className="sticky top-24 space-y-1">{nav.map((n) => <NavButton key={n.id} n={n} active={tab === n.id} onNav={onNav} />)}</nav></aside>
         <main className="min-w-0 space-y-7 pt-2">{children}</main>
       </div>
       <ContactDialog open={contact} onOpenChange={setContact} />

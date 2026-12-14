@@ -53,6 +53,7 @@ function App() {
             <Route path="/report/:id" element={<Guard role={["student", "counsellor"]}><ReportView /></Guard>} />
             <Route path="/counsellor" element={<Guard role="counsellor"><Counsellor /></Guard>} />
             <Route path="/counsellor/student/:uid" element={<Guard role="counsellor"><CounsellorStudent /></Guard>} />
+            <Route path="/counsellor/student/:uid/check-in" element={<Guard role="counsellor"><Assessment /></Guard>} />
             <Route path="/admin" element={<Guard role="admin"><Admin /></Guard>} />
             <Route path="/admin/product-doc" element={<Guard role="admin"><ProductDoc /></Guard>} />
             <Route path="*" element={<Navigate to="/" replace />} />

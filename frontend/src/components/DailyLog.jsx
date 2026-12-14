@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Check, ArrowLeft, ArrowRight, CalendarDays, Sun, Sprout, Clock, Leaf, Activity, Smile, Frown, Annoyed, Meh, Laugh } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Student } from "@/components/Avatar";
-import { elapsedDays } from "@/lib/progress";
+import { elapsedDays, planDays } from "@/lib/progress";
 import { currentStage, toNextStage } from "@/lib/stages";
 import { phaseFor, captionFor, journeyCopy } from "@/lib/journeyCopy";
 
@@ -169,7 +169,7 @@ const FeedbackStep = ({ yes, total, stage, fb, setFb, onBack, onSubmit }) => (
 );
 
 export const DailyLog = ({ r, day, open, onClose, onSave }) => {
-  const todayIdx = Math.min(elapsedDays(r), 13);
+  const todayIdx = Math.min(elapsedDays(r), planDays(r) - 1);
   const [step, setStep] = useState(-1);
   const [mood, setMood] = useState((r.moods || {})[todayIdx] ?? null);
   const [answers, setAnswers] = useState({});
@@ -209,7 +209,7 @@ export const DailyLog = ({ r, day, open, onClose, onSave }) => {
         <DialogTitle className="sr-only">Daily activity log</DialogTitle>
         <DialogDescription className="sr-only">Log your mood and today&apos;s plan activities</DialogDescription>
         <div className="relative">
-          <div className="flex justify-center"><span data-testid="daily-log-day-badge" className="rounded-full bg-eq-soft text-eq-dark text-xs font-semibold px-3 py-1 inline-flex items-center gap-1.5"><CalendarDays className="h-3.5 w-3.5" /> Day {todayIdx + 1} of 14</span></div>
+          <div className="flex justify-center"><span data-testid="daily-log-day-badge" className="rounded-full bg-eq-soft text-eq-dark text-xs font-semibold px-3 py-1 inline-flex items-center gap-1.5"><CalendarDays className="h-3.5 w-3.5" /> Day {todayIdx + 1} of {planDays(r)}</span></div>
           <AnimatePresence mode="wait">
             <motion.div key={step} initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -24 }} transition={{ duration: 0.25 }} className="mt-4">
               {step < 0 ? (

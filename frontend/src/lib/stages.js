@@ -1,4 +1,4 @@
-import { elapsedDays } from "@/lib/progress";
+import { elapsedDays, planDays } from "@/lib/progress";
 
 export const PHASES = [
   { n: 1, name: "Finding Calm", short: "Finding Calm", from: 1, to: 3 },
@@ -21,19 +21,21 @@ export const phaseOf = (stage) => PHASES.find((p) => stage >= p.from && stage <=
 
 const clamp = (n) => Math.max(1, Math.min(14, n));
 
-/** "Yes, I did" activities needed to grow one stage. */
+/** "Yes, I did" activities needed to grow one stage (5 for a standard 5-activity, 14-day plan). */
 export const PER_STAGE = 5;
+/** Scaled to the plan's size so a shorter / longer counsellor plan can still reach the final stage. */
+export const perStage = (r) => (r?.plan_days ? Math.max(1, Math.round(((r.plan || []).length * planDays(r)) / 14)) : PER_STAGE);
 
 /** Plan activities the student actually completed ("Yes" answers) on or before journey day d. */
-export const doneUpTo = (r, d = 13) => (r?.ticks || []).filter((t) => Number(String(t).split("-")[1]) <= d).length;
+export const doneUpTo = (r, d = planDays(r) - 1) => (r?.ticks || []).filter((t) => Number(String(t).split("-")[1]) <= d).length;
 
 /** Progress stage reached by journey day d (0-based). Grows bit by bit with completed activities (every PER_STAGE = one stage);
  *  days with little or no progress keep the stage where it is — it never goes back. */
-export const stageAt = (r, d) => clamp(1 + Math.floor(doneUpTo(r, d) / PER_STAGE));
+export const stageAt = (r, d) => clamp(1 + Math.floor(doneUpTo(r, d) / perStage(r)));
 
-export const todayIndex = (r) => Math.min(Math.max(elapsedDays(r), 0), 13);
+export const todayIndex = (r) => Math.min(Math.max(elapsedDays(r), 0), planDays(r) - 1);
 
-export const currentStage = (r) => (r ? stageAt(r, 13) : 1);
+export const currentStage = (r) => (r ? stageAt(r, planDays(r) - 1) : 1);
 
 /** Completed activities still needed to reach the next stage (0 once the final stage is reached). */
-export const toNextStage = (r) => (currentStage(r) >= 14 ? 0 : PER_STAGE - (doneUpTo(r) % PER_STAGE));
+export const toNextStage = (r) => (currentStage(r) >= 14 ? 0 : perStage(r) - (doneUpTo(r) % perStage(r)));

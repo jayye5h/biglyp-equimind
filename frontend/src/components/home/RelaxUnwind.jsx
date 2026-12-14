@@ -98,7 +98,7 @@ export const RelaxUnwind = () => {
           </div>
         </div>
       </div>
-      <p className="mt-2 text-[11px] text-slate-400">Sounds adapted from MindMelo (open source).</p>
+      <p className="mt-2 text-[11px] text-slate-400">Use headphones for the best experience.</p>
 
       <Dialog open={!!info} onOpenChange={(o) => { if (!o) setInfo(null); }}>
         <DialogContent data-testid="sound-info-dialog" onOpenAutoFocus={(e) => e.preventDefault()} className="w-[calc(100%-2rem)] max-w-2xl rounded-3xl p-6 max-h-[92vh] overflow-y-auto">

@@ -4,39 +4,41 @@ import { CalendarCheck, ArrowRight, Smile } from "lucide-react";
 import { BANDS } from "@/components/report/PlanTrack";
 import { HelpContent } from "@/components/report/HelpBodyAbout";
 import { toneVars } from "@/lib/featureTones";
+import { planDays } from "@/lib/progress";
 
 export const PlanProgress = ({ r }) => {
   const ticks = new Set(r.ticks || []);
   const moods = r.moods || {};
-  const day = Math.min(Math.floor((Date.now() - new Date(r.created_at).getTime()) / 864e5) + 1, 14);
+  const L = planDays(r);
+  const day = Math.min(Math.floor((Date.now() - new Date(r.created_at).getTime()) / 864e5) + 1, L);
   return (
     <section data-testid="dashboard-plan-progress" className="rounded-[2rem] bg-white border border-eq/10 p-6 sm:p-7">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-3"><span className="h-10 w-10 rounded-xl grid place-items-center bg-eq-soft text-eq-dark"><CalendarCheck className="h-5 w-5" /></span>
-          <div><h3 className="font-serif text-2xl font-bold text-slate-900">Your 14-Day Plan</h3><p className="text-sm text-slate-500">Day <b className="text-slate-800">{day}</b> of 14 · <span data-testid="dashboard-plan-ticks"><b className="text-slate-800">{ticks.size}</b> / 70 activities logged</span></p></div></div>
+          <div><h3 className="font-serif text-2xl font-bold text-slate-900">Your {L}-Day Plan</h3><p className="text-sm text-slate-500">Day <b className="text-slate-800">{day}</b> of {L} · <span data-testid="dashboard-plan-ticks"><b className="text-slate-800">{ticks.size}</b> / {(r.plan || []).length * L} activities logged</span></p></div></div>
         <Link to={`/report/${r.id}#plan`} data-testid="dashboard-plan-theory-link" className="self-start sm:self-auto text-sm text-eq hover:text-eq-dark inline-flex items-center gap-1">Why these activities work <ArrowRight className="h-4 w-4" /></Link>
       </div>
       <div className="mt-6 grid lg:grid-cols-[1.4fr_1fr] gap-8">
         <div className="space-y-3">
           {r.plan.map((a, i) => {
-            const done = Array.from({ length: 14 }, (_, d) => ticks.has(`${i}-${d}`)).filter(Boolean).length;
+            const done = Array.from({ length: L }, (_, d) => ticks.has(`${i}-${d}`)).filter(Boolean).length;
             return (
               <div key={a.id} data-testid={`dashboard-plan-row-${i}`}>
-                <div className="flex justify-between text-sm"><span className="text-slate-700"><span className="font-mono text-xs text-slate-400 mr-2">{i + 1}</span>{a.name}</span><span className="font-mono text-xs text-slate-500">{done}/14</span></div>
-                <div className="mt-1.5 h-1.5 rounded-full bg-eq-bg overflow-hidden"><div className="h-full bg-eq transition-[width] duration-500" style={{ width: `${(done / 14) * 100}%` }} /></div>
+                <div className="flex justify-between text-sm"><span className="text-slate-700"><span className="font-mono text-xs text-slate-400 mr-2">{i + 1}</span>{a.name}</span><span className="font-mono text-xs text-slate-500">{done}/{L}</span></div>
+                <div className="mt-1.5 h-1.5 rounded-full bg-eq-bg overflow-hidden"><div className="h-full bg-eq transition-[width] duration-500" style={{ width: `${(done / L) * 100}%` }} /></div>
               </div>
             );
           })}
         </div>
         <div>
-          <p className="text-sm text-slate-500">Mood · <b className="text-slate-800">{Object.keys(moods).length}</b> of 14 days logged</p>
+          <p className="text-sm text-slate-500">Mood · <b className="text-slate-800">{Object.keys(moods).length}</b> of {L} days logged</p>
           <div className="mt-3 grid gap-1.5" style={{ gridTemplateColumns: "repeat(7, minmax(0, 1fr))" }} data-testid="dashboard-mood-strip">
-            {Array.from({ length: 14 }, (_, d) => (
+            {Array.from({ length: L }, (_, d) => (
               <span key={d} title={BANDS[moods[d]]?.l || `Day ${d + 1}`} className="h-8 rounded-md text-[10px] font-mono grid place-items-center border border-slate-100"
                 style={{ background: BANDS[moods[d]]?.c || "#fff", color: BANDS[moods[d]] ? "#fff" : "#64748b" }}>{d + 1}</span>
             ))}
           </div>
-          <p className="mt-4 text-xs text-slate-500">Your activities and mood are logged through the Daily Check-in. Your Week 1 summary appears in your report on Day 7, and your Week 2 summary and next steps on Day 14.</p>
+          <p className="mt-4 text-xs text-slate-500">Your activities and mood are logged through the Daily Check-in. {r.kind === "counsellor_assigned" ? `On Day ${L + 1} you can choose your next step: talk to your counsellor again or take the digital check-in.` : "Your Week 1 summary appears in your report on Day 7, and your Week 2 summary and next steps on Day 14."}</p>
         </div>
       </div>
     </section>
@@ -47,12 +49,12 @@ const MoodTap = ({ r, onSave }) => {
   const elapsed = Math.floor((Date.now() - new Date(r.created_at).getTime()) / 864e5);
   const moods = r.moods || {};
   const today = moods[elapsed];
-  if (elapsed > 13) return null;
+  if (elapsed > planDays(r) - 1) return null;
   return (
     <div data-testid="dashboard-mood-tap" className="rounded-2xl bg-white border border-eq/10 p-5 sm:p-6 flex flex-col md:flex-row md:items-center gap-4">
       <div className="flex items-center gap-3 md:w-64 shrink-0">
         <span className="h-10 w-10 rounded-xl grid place-items-center bg-eq-soft text-eq-dark"><Smile className="h-5 w-5" /></span>
-        <div><div className="font-semibold text-slate-800">How are you feeling today?</div><div data-testid="dashboard-mood-status" className="text-xs text-slate-500">Day {elapsed + 1} of 14 · {today !== undefined ? `logged as ${BANDS[today].l}` : "one tap to log"}</div></div>
+        <div><div className="font-semibold text-slate-800">How are you feeling today?</div><div data-testid="dashboard-mood-status" className="text-xs text-slate-500">Day {elapsed + 1} of {planDays(r)} · {today !== undefined ? `logged as ${BANDS[today].l}` : "one tap to log"}</div></div>
       </div>
       <div className="flex flex-wrap gap-2">
         {BANDS.map((b) => (

@@ -270,7 +270,7 @@ def _ctx(report, L=None):
     if not report:
         return int(today.timestamp() // 86400), None, default
     elapsed = (today - datetime.fromisoformat(report["created_at"])).days
-    mood = (report.get("moods") or {}).get(str(min(max(elapsed, 0), 13)))
+    mood = (report.get("moods") or {}).get(str(min(max(elapsed, 0), int(report.get("plan_days") or 14) - 1)))
     pri = report.get("priorities") or default
     if not L["own"] and report.get("programme") in ("mindmellow", "mindedge"):  # map school-programme areas onto the shared libraries' areas
         import programmes

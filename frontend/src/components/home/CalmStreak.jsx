@@ -1,7 +1,7 @@
 import { Flame } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { elapsedDays } from "@/lib/progress";
-import { PHASES, currentStage, toNextStage, PER_STAGE, stageSrc } from "@/lib/stages";
+import { elapsedDays, planDays } from "@/lib/progress";
+import { PHASES, currentStage, toNextStage, perStage, stageSrc } from "@/lib/stages";
 import { journeyCopy } from "@/lib/journeyCopy";
 
 /** Stage badge (name + message) worded for the student's programme. */
@@ -30,17 +30,18 @@ export const BADGES = [
 export const streakInfo = (r) => {
   const logged = new Set(r?.logged_days || []);
   const e = r ? elapsedDays(r) : 0;
-  const cur = r ? Math.min(e, 13) : -1;
+  const L = planDays(r);
+  const cur = r ? Math.min(e, L - 1) : -1;
   let current = 0;
   for (let d = logged.has(cur) ? cur : cur - 1; d >= 0 && logged.has(d); d--) current++;
   let best = 0, run = 0;
-  for (let d = 0; d < 14; d++) { run = logged.has(d) ? run + 1 : 0; best = Math.max(best, run); }
-  return { logged, current, best, cur, earned: logged.size, stage: currentStage(r), over: e > 15 };
+  for (let d = 0; d < L; d++) { run = logged.has(d) ? run + 1 : 0; best = Math.max(best, run); }
+  return { logged, current, best, cur, earned: logged.size, stage: currentStage(r), over: e > L + 1, days: L };
 };
 
 const cheer = (s) => {
   if (s.cur < 0) return "Your journey has begun. Complete your plan activities to grow into your next stage — something lovely to look forward to.";
-  if (s.over) return "Your 14-day journey is complete. Take a New Assessment whenever you are ready for the next chapter.";
+  if (s.over) return `Your ${s.days}-day journey is complete. Take a New Assessment whenever you are ready for the next chapter.`;
   if (s.stage >= 14) return "You reached the final stage. What a journey — be proud of yourself.";
   if (s.current >= 7) return "You're on a beautiful run. Keep this gentle rhythm going.";
   if (s.current >= 3) return "You're building real momentum. One more check-in keeps your streak glowing.";
@@ -104,7 +105,7 @@ export const StreakCard = ({ r, onOpenDaily, pending }) => {
           })}
         </div>
       </TooltipProvider>
-      <p className="mt-4 text-xs text-slate-500">Best streak: <span data-testid="streak-best" className="font-semibold text-slate-700">{s.best} {s.best === 1 ? "day" : "days"}</span> · Every {PER_STAGE} plan activities you complete unlock your next growth stage — you only ever move forward.</p>
+      <p className="mt-4 text-xs text-slate-500">Best streak: <span data-testid="streak-best" className="font-semibold text-slate-700">{s.best} {s.best === 1 ? "day" : "days"}</span> · Every {perStage(r)} plan activities you complete unlock your next growth stage — you only ever move forward.</p>
     </section>
   );
 };
