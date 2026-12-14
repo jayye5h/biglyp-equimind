@@ -1,4 +1,4 @@
-"""Sample student group for the counsellor dashboards (EquiMind 80, MindMellow/MindEdge/FocusEdge 60 each).
+"""Sample student group for the counsellor dashboards (50 total: EquiMind 14, MindMellow/MindEdge/FocusEdge 12 each).
 
 Each sample student gets 1-3 real check-ins (app scoring, template narrative, no AI calls) spread over the last ~100 days,
 so the score-band grid, timeline filters and trend arrows have realistic data. Sample students are flagged `sample: True`,
@@ -31,10 +31,10 @@ FIRST = ["Aanya", "Aditi", "Aditya", "Akshay", "Alisha", "Amaan", "Ananya", "Ani
 LAST = ["Sharma", "Verma", "Iyer", "Nair", "Reddy", "Patel", "Gupta", "Menon", "Rao", "Khan", "Singh", "Das", "Joshi", "Kulkarni", "Bose",
         "Pillai", "Mehta", "Chopra", "Banerjee", "Shetty", "Malhotra", "Fernandes", "Kapoor", "Agarwal", "Mishra", "Desai", "Saxena", "Thomas"]
 COHORT = {
-    "equimind": (80, None),
-    "mindmellow": (60, [f"Class {c} · {s}" for c in (11, 12) for s in ("Science", "Commerce", "Humanities")]),
-    "mindedge": (60, [f"Grade {g} · Section {s}" for g in (9, 10) for s in "ABC"]),
-    "focusedge": (60, [f"Grade {g} · Section {s}" for g in (6, 7, 8) for s in "ABC"]),
+    "equimind": (14, None),
+    "mindmellow": (12, [f"Class {c} · {s}" for c in (11, 12) for s in ("Science", "Commerce", "Humanities")]),
+    "mindedge": (12, [f"Grade {g} · Section {s}" for g in (9, 10) for s in "ABC"]),
+    "focusedge": (12, [f"Grade {g} · Section {s}" for g in (6, 7, 8) for s in "ABC"]),
 }
 EQ_COURSES = [("B.Tech, Computer Science", "UG"), ("B.Tech, Mechanical", "UG"), ("B.Com", "UG"), ("B.A. Psychology", "UG"), ("B.Sc Physics", "UG"),
               ("BBA", "UG"), ("B.Des", "UG"), ("MBA", "PG"), ("M.Sc Data Science", "PG"), ("M.A. Economics", "PG")]

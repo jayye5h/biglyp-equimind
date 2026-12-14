@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { api, errMsg } from "@/lib/api";
 import { Link } from "react-router-dom";
@@ -43,35 +43,39 @@ export const Select = ({ value, onChange, children, testid, label }) => (
   <label className="relative inline-flex items-center">
     <span className="sr-only">{label}</span>
     <select data-testid={testid} value={value} onChange={(e) => onChange(e.target.value)}
-      className="appearance-none h-11 min-w-[11rem] rounded-xl bg-white border border-eq/10 pl-4 pr-10 text-sm text-slate-700 outline-none focus:ring-2 focus:ring-eq cursor-pointer">
+      className="appearance-none h-10 rounded-xl bg-white border border-eq/10 pl-3.5 pr-8 text-xs sm:text-sm text-slate-700 outline-none focus:ring-2 focus:ring-eq cursor-pointer">
       {children}
     </select>
-    <ChevronDown className="pointer-events-none absolute right-3 h-4 w-4 text-slate-400" />
+    <ChevronDown className="pointer-events-none absolute right-2.5 h-4 w-4 text-slate-400" />
   </label>
 );
 
 /** First filter + timeline, shown in the tab row. EquiMind: where the student lives. School: class & section. */
-export const DashboardFilters = ({ data, f, setF }) => {
+export const DashboardFilters = ({ data, own, f, setF }) => {
   if (!data) return null;
-  const school = !(data.programmes.length === 1 && data.programmes[0].key === "equimind");
+  const visible = own && data.programmes.some((p) => p.key === own)
+    ? data.programmes.filter((p) => p.key === own)
+    : data.programmes;
+  const school = !(visible.length === 1 && visible[0].key === "equimind");
   return (
-    <div className="flex flex-wrap gap-2" data-testid="dashboard-filters">
+    <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0" data-testid="dashboard-filters">
       {school ? (
         <Select testid="filter-class" label="Class & section" value={f.group} onChange={(v) => setF({ ...f, group: v, cell: null })}>
-          {data.programmes.map((p) => {
+          {visible.map((p) => {
             const classes = [...new Set(data.students.filter((s) => s.programme === p.key).map((s) => s.program).filter(Boolean))].sort();
-            return (
-              <optgroup key={p.key} label={p.name}>
+            const opts = (
+              <>
                 <option value={`p:${p.key}`}>All {p.name} classes</option>
                 {classes.map((c) => <option key={c} value={`c:${p.key}:${c}`}>{c}</option>)}
-              </optgroup>
+              </>
             );
+            return visible.length === 1 ? <Fragment key={p.key}>{opts}</Fragment> : <optgroup key={p.key} label={p.name}>{opts}</optgroup>;
           })}
         </Select>
       ) : (
         <Select testid="filter-living" label="Where the student lives" value={f.group} onChange={(v) => setF({ ...f, group: v, cell: null })}>
           <option value="p:equimind">All students</option>
-          {data.programmes[0].living_options.map(([k]) => <option key={k} value={`l:${k}`}>{LIVING_SHORT[k] || k}</option>)}
+          {visible[0].living_options.map(([k]) => <option key={k} value={`l:${k}`}>{LIVING_SHORT[k] || k}</option>)}
         </Select>
       )}
       <Select testid="filter-timeline" label="Timeline" value={f.tl} onChange={(v) => setF({ ...f, tl: v, tableTl: v, cell: null })}>
@@ -87,7 +91,7 @@ export const defaultFilters = (data, own) => {
   return { group: `p:${first.key}`, tl: "all", tableTl: "all", cell: null };
 };
 
-export const EarlySignsDashboard = ({ data, f, setF }) => {
+export const EarlySignsDashboard = ({ data, error, onRetry, f, setF }) => {
   const [hover, setHover] = useState(null);
   const view = useMemo(() => {
     if (!data || !f.group) return null;
@@ -113,7 +117,37 @@ export const EarlySignsDashboard = ({ data, f, setF }) => {
   }, [data, f]);
   const [exporting, setExporting] = useState(false);
 
-  if (!data) return <div className="h-80 rounded-[2rem] bg-white/60 animate-pulse" />;
+  if (!data) {
+    if (error) {
+      return (
+        <div
+          data-testid="dashboard-error"
+          className="h-80 rounded-[2rem] bg-white border border-rose-200/70 flex flex-col items-center justify-center gap-3 px-6 text-center text-slate-600"
+        >
+          <AlertTriangle className="h-7 w-7 text-rose-500" />
+          <p className="text-sm font-medium text-slate-700">{error}</p>
+          {onRetry && (
+            <button
+              type="button"
+              onClick={onRetry}
+              className="h-9 px-4 rounded-xl bg-eq text-white text-xs font-medium hover:bg-eq-dark transition-colors"
+            >
+              Try again
+            </button>
+          )}
+        </div>
+      );
+    }
+    return (
+      <div
+        data-testid="dashboard-loader"
+        className="h-80 rounded-[2rem] bg-white border border-eq/10 flex flex-col items-center justify-center gap-3 text-slate-500"
+      >
+        <Loader2 className="h-7 w-7 animate-spin text-eq" />
+        <p className="text-sm font-medium text-slate-600">Loading dashboard data…</p>
+      </div>
+    );
+  }
   if (!view) return null;
   const { prog, counts, gridRows, tableRows, early, groupLabel } = view;
   const areaName = (k) => prog.areas.find((x) => x.key === k)?.name;

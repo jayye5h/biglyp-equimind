@@ -283,6 +283,20 @@ def build_router(db, current_user, student_user):
             user_id=uid,
         )
 
+    async def latest_by_users(ids):
+        if not ids:
+            return {}
+        reps = await db.reports.find(
+            {"user_id": {"$in": ids}, "demo_archived": {"$ne": True}},
+            {"_id": 0},
+        ).sort("created_at", -1).to_list(20000)
+        out = {}
+        for rp in reps:
+            uid = rp.get("user_id")
+            if uid and uid not in out:
+                out[uid] = showcase.anchor_report(rp, user_id=uid)
+        return out
+
     async def booking_out(b):
         slot = await db.slots.find_one({"id": b.get("slot_id")}, {"_id": 0}) if b.get("slot_id") else None
         c = await db.users.find_one({"id": b.get("counsellor_id")}, {"_id": 0, "name": 1})
@@ -402,21 +416,23 @@ def build_router(db, current_user, student_user):
             raise HTTPException(409, "Only free slots can be removed")
         return {"ok": True}
 
-    async def student_row(u, bookings_by):
-        rep = await latest(u["id"])
-        sev, flags = attention_flags(rep)
-        bs = bookings_by.get(u["id"], [])
-        return {"student": {k: u.get(k) for k in ("id", "name", "program", "year", "level", "student_code", "programme", "added_by", "sample")},
-                "report": summary(rep), "severity": sev, "flags": flags,
-                "active_booking": next((b["status"] for b in bs if b["status"] in ("pending", "confirmed")), None)}
-
     @r.get("/counsellor/students")
     async def students(user: dict = Depends(counsellor_user)):
         us = await db.users.find({"role": "student", "programme": programmes.peer_q(user)}, {"_id": 0}).to_list(1000)
+        latest_by = await latest_by_users([u["id"] for u in us])
         bookings_by = {}
         for b in await db.bookings.find({}, {"_id": 0, "student_id": 1, "status": 1}).to_list(5000):
             bookings_by.setdefault(b["student_id"], []).append(b)
-        rows = [await student_row(u, bookings_by) for u in us]
+        rows = []
+        for u in us:
+            rep = latest_by.get(u["id"])
+            sev, flags = attention_flags(rep)
+            bs = bookings_by.get(u["id"], [])
+            rows.append({
+                "student": {k: u.get(k) for k in ("id", "name", "program", "year", "level", "student_code", "programme", "added_by", "sample")},
+                "report": summary(rep), "severity": sev, "flags": flags,
+                "active_booking": next((b["status"] for b in bs if b["status"] in ("pending", "confirmed")), None),
+            })
         rows.sort(key=lambda x: (-x["severity"], (x["report"] or {}).get("overall") if (x["report"] or {}).get("overall") is not None else 101))
         return rows
 
@@ -442,9 +458,10 @@ def build_router(db, current_user, student_user):
             by.setdefault(rp["user_id"], []).append({"report_id": rp["id"], "date": rp["created_at"], "overall": rp.get("overall"),
                                                     "scores": {a["key"]: a["score"] for a in rp["areas"]},
                                                     "living": (rp.get("context") or {}).get("living")})
+        latest_by = await latest_by_users(ids)
         out = []
         for u in us:
-            sev, flags = attention_flags(await latest(u["id"]))
+            sev, flags = attention_flags(latest_by.get(u["id"]))
             out.append({"id": u["id"], "name": u["name"], "programme": u.get("programme") or "equimind", "program": u.get("program", ""),
                         "year": u.get("year", ""), "student_code": u.get("student_code", ""), "severity": sev, "flags": flags,
                         "sample": bool(u.get("sample")),

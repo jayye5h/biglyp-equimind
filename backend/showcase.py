@@ -117,21 +117,38 @@ async def ensure_counsellor_demo_data(db) -> None:
     Early Signs Dashboard, trend arrows, and active/completed sessions out of the box.
     """
     now_dt = datetime.now(timezone.utc)
-    if await db.users.count_documents({"sample": True}) == 0:
-        from scripts.seed_sample_cohort import COHORT, build_cohort
+    from scripts.seed_sample_cohort import COHORT, build_cohort
+
+    target_total = sum(n for n, _ in COHORT.values())
+    if await db.users.count_documents({"sample": True}) != target_total:
         all_u, all_a, all_r = [], [], []
         for prog in COHORT:
             u, a, r = build_cohort(prog, now_dt)
             all_u.extend(u)
             all_a.extend(a)
             all_r.extend(r)
-        if all_u:
-            await db.users.insert_many(all_u)
-        if all_a:
-            await db.assessments.insert_many(all_a)
-        if all_r:
-            await db.reports.insert_many(all_r)
-        logger.info("Seeded %d sample cohort students (%d check-ins) for counsellor dashboards.", len(all_u), len(all_r))
+        keep_ids = {u["id"] for u in all_u}
+        existing_sample_ids = {
+            u["id"]
+            for u in await db.users.find({"sample": True}, {"_id": 0, "id": 1}).to_list(5000)
+        }
+        stale_ids = list(existing_sample_ids - keep_ids)
+        if stale_ids:
+            await db.users.delete_many({"id": {"$in": stale_ids}})
+            await db.assessments.delete_many({"user_id": {"$in": stale_ids}})
+            await db.reports.delete_many({"user_id": {"$in": stale_ids}})
+        missing_ids = keep_ids - existing_sample_ids
+        if missing_ids:
+            new_u = [u for u in all_u if u["id"] in missing_ids]
+            new_a = [a for a in all_a if a["user_id"] in missing_ids]
+            new_r = [r for r in all_r if r["user_id"] in missing_ids]
+            if new_u:
+                await db.users.insert_many(new_u)
+            if new_a:
+                await db.assessments.insert_many(new_a)
+            if new_r:
+                await db.reports.insert_many(new_r)
+        logger.info("Synced %d sample cohort students (%d check-ins) for counsellor dashboards.", len(all_u), len(all_r))
 
     # Seed 2 upcoming + 1 completed demo session per counselling group if none exist
     import uuid

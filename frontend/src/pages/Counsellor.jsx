@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { AlertTriangle, CalendarClock, Users, CalendarPlus, Trash2, ArrowRight, Inbox, CheckCircle2, XCircle, HeartHandshake, Megaphone, RefreshCw, UserPlus } from "lucide-react";
+import { AlertTriangle, CalendarClock, Users, CalendarPlus, Trash2, ArrowRight, Inbox, CheckCircle2, XCircle, HeartHandshake, Megaphone, RefreshCw, UserPlus, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { AppHeader } from "@/components/Shell";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
@@ -31,6 +31,13 @@ const StudentCell = ({ st, rep }) => (
 
 const Empty = ({ icon: Icon, text }) => (
   <div className="rounded-[2rem] bg-white border border-eq/10 p-10 text-center text-slate-500"><Icon className="mx-auto h-8 w-8 text-eq/50" /><p className="mt-3">{text}</p></div>
+);
+
+const SectionLoader = ({ text = "Loading…", className = "h-60" }) => (
+  <div className={`${className} rounded-[2rem] bg-white border border-eq/10 flex flex-col items-center justify-center gap-3 text-slate-500`}>
+    <Loader2 className="h-6 w-6 animate-spin text-eq" />
+    <p className="text-sm font-medium text-slate-600">{text}</p>
+  </div>
 );
 
 export const BookingActions = ({ b, slots, onDone }) => {
@@ -69,7 +76,7 @@ export const BookingActions = ({ b, slots, onDone }) => {
 };
 
 const Sessions = ({ rows, slots, reload }) => {
-  if (!rows) return <div className="h-60 rounded-[2rem] bg-white/60 animate-pulse" />;
+  if (!rows) return <SectionLoader text="Loading sessions…" />;
   const open = rows.filter((b) => b.status === "pending" || b.status === "confirmed");
   const past = rows.filter((b) => !(b.status === "pending" || b.status === "confirmed"));
   if (!rows.length) return <Empty icon={Inbox} text="No bookings or requests yet." />;
@@ -103,7 +110,7 @@ const Sessions = ({ rows, slots, reload }) => {
 };
 
 const StudentList = ({ rows, attentionOnly }) => {
-  if (!rows) return <div className="h-60 rounded-[2rem] bg-white/60 animate-pulse" />;
+  if (!rows) return <SectionLoader text="Loading students…" />;
   const list = attentionOnly ? rows.filter((r) => r.severity > 0) : rows;
   if (!list.length) return <Empty icon={Users} text={attentionOnly ? "No students need attention right now." : "No students yet."} />;
   return (
@@ -144,7 +151,7 @@ const Availability = ({ slots, reload }) => {
       </section>
       <section className="rounded-[2rem] bg-white border border-eq/10 divide-y divide-slate-100" data-testid="slots-list">
         <h2 className="px-5 pt-5 pb-3 font-serif text-xl font-bold">Your slots</h2>
-        {!slots ? <div className="h-32 m-5 rounded-2xl bg-slate-50 animate-pulse" /> : !slots.length ? <p className="p-5 text-sm text-slate-500">No slots yet.</p> : slots.map((s) => (
+        {!slots ? <SectionLoader text="Loading slots…" className="h-36 border-0" /> : !slots.length ? <p className="p-5 text-sm text-slate-500">No slots yet.</p> : slots.map((s) => (
           <div key={s.id} data-testid={`slot-row-${s.id}`} className="px-5 py-3 flex flex-wrap items-center gap-3 text-sm">
             <span className="w-48 font-medium text-slate-800">{fmtDay(s.start)}, {fmtTime(s.start)}</span>
             <span className="flex-1 text-slate-500">{s.mode}</span>
@@ -205,7 +212,7 @@ const ConcernCard = ({ c, reload }) => {
 };
 
 const FriendConcerns = ({ rows, reload }) => {
-  if (!rows) return <div className="h-60 rounded-[2rem] bg-white/60 animate-pulse" />;
+  if (!rows) return <SectionLoader text="Loading friend concerns…" />;
   if (!rows.length) return <Empty icon={HeartHandshake} text="No friend concerns raised yet." />;
   return (
     <section className="rounded-[2rem] bg-white border border-eq/10 divide-y divide-slate-100" data-testid="fc-list">
@@ -224,9 +231,11 @@ export default function Counsellor() {
   const [addOpen, setAddOpen] = useState(false);
   const [tab, setTab] = useState("dashboard");
   const [dash, setDash] = useState(null);
+  const [dashError, setDashError] = useState(null);
   const [df, setDf] = useState(defaultFilters(null));
   const load = useCallback(() => {
-    api.get("/counsellor/dashboard").then((r) => { setDash(r.data); setDf((f) => (f.group ? f : defaultFilters(r.data, user?.programme))); }).catch(() => {});
+    setDashError(null);
+    api.get("/counsellor/dashboard").then((r) => { setDash(r.data); setDf((f) => (f.group ? f : defaultFilters(r.data, user?.programme))); }).catch((e) => setDashError(errMsg(e)));
     api.get("/counsellor/sessions").then((r) => setSessions(r.data)).catch((e) => toast.error(errMsg(e)));
     api.get("/counsellor/students").then((r) => setStudents(r.data)).catch(() => {});
     api.get("/counsellor/slots").then((r) => setSlots(r.data)).catch(() => {});
@@ -249,17 +258,17 @@ export default function Counsellor() {
         </div>
         <AddStudentDialog open={addOpen} onClose={() => setAddOpen(false)} user={user} />
         <Tabs value={tab} onValueChange={setTab} className="mt-6">
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          <TabsList className="bg-white border border-eq/10 h-auto p-1 rounded-2xl flex-wrap justify-start">
-            <TabsTrigger data-testid="tab-dashboard" value="dashboard" className="rounded-xl">Dashboard{att ? <span className="ml-1.5 h-2 w-2 rounded-full bg-rose-500" title={`${att} ${att === 1 ? "student needs" : "students need"} attention (low scores, moods, stress or missed check-ins)`} /> : null}</TabsTrigger>
-            <TabsTrigger data-testid="tab-sessions" value="sessions" className="rounded-xl">Sessions & requests{openCount ? ` (${openCount})` : ""}</TabsTrigger>
-            <TabsTrigger data-testid="tab-friend-concerns" value="friend-concerns" className="rounded-xl">Friend concerns{openConcerns ? ` (${openConcerns})` : ""}</TabsTrigger>
-            <TabsTrigger data-testid="tab-students" value="students" className="rounded-xl">All students{students ? ` (${students.length})` : ""}</TabsTrigger>
-            <TabsTrigger data-testid="tab-availability" value="availability" className="rounded-xl">My availability</TabsTrigger>
+          <div className="flex flex-col min-[1060px]:flex-row min-[1060px]:items-center justify-between gap-3">
+          <TabsList className="bg-white border border-eq/10 h-auto p-1 rounded-2xl flex-wrap sm:flex-nowrap justify-start w-fit max-w-full shrink-0">
+            <TabsTrigger data-testid="tab-dashboard" value="dashboard" className="rounded-xl px-2.5 sm:px-3 text-xs sm:text-sm whitespace-nowrap">Dashboard{att ? <span className="ml-1.5 h-2 w-2 rounded-full bg-rose-500" title={`${att} ${att === 1 ? "student needs" : "students need"} attention (low scores, moods, stress or missed check-ins)`} /> : null}</TabsTrigger>
+            <TabsTrigger data-testid="tab-sessions" value="sessions" className="rounded-xl px-2.5 sm:px-3 text-xs sm:text-sm whitespace-nowrap">Sessions & requests{openCount ? ` (${openCount})` : ""}</TabsTrigger>
+            <TabsTrigger data-testid="tab-friend-concerns" value="friend-concerns" className="rounded-xl px-2.5 sm:px-3 text-xs sm:text-sm whitespace-nowrap">Friend concerns{openConcerns ? ` (${openConcerns})` : ""}</TabsTrigger>
+            <TabsTrigger data-testid="tab-students" value="students" className="rounded-xl px-2.5 sm:px-3 text-xs sm:text-sm whitespace-nowrap">All students{students ? ` (${students.length})` : ""}</TabsTrigger>
+            <TabsTrigger data-testid="tab-availability" value="availability" className="rounded-xl px-2.5 sm:px-3 text-xs sm:text-sm whitespace-nowrap">My availability</TabsTrigger>
           </TabsList>
-          {tab === "dashboard" && <DashboardFilters data={dash} f={df} setF={setDf} />}
+          {tab === "dashboard" && <DashboardFilters data={dash} own={user?.programme} f={df} setF={setDf} />}
           </div>
-          <TabsContent value="dashboard" className="mt-6"><EarlySignsDashboard data={dash} f={df} setF={setDf} /></TabsContent>
+          <TabsContent value="dashboard" className="mt-6"><EarlySignsDashboard data={dash} error={dashError} onRetry={load} f={df} setF={setDf} /></TabsContent>
           <TabsContent value="sessions" className="mt-6"><Sessions rows={sessions} slots={slots} reload={load} /></TabsContent>
           <TabsContent value="friend-concerns" className="mt-6"><FriendConcerns rows={concerns} reload={load} /></TabsContent>
           <TabsContent value="students" className="mt-6"><StudentList rows={students} /></TabsContent>
