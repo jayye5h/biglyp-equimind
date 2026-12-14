@@ -7,6 +7,7 @@ import { BRANDS } from "@/lib/brand";
 import { ThemeToggle } from "@/components/Shell";
 import { BiglypLogo } from "@/components/BiglypLogo";
 import { ScienceAdvisorsSection } from "@/components/home/ScienceAdvisorsSection";
+import { NepAlignmentSection } from "@/components/home/NepAlignmentSection";
 import { Hero, AreasSection, HowSection, PrivacySection, Footer } from "@/pages/Landing";
 
 /** Order requested for the product switcher: youngest learners first. */
@@ -101,6 +102,7 @@ export default function BiglypHome() {
       </header>
       <CommonHero />
       <ScienceAdvisorsSection />
+      <NepAlignmentSection />
       <ProductSwitcher sel={sel} pick={pick} />
       {B.key === sel && (
         <div id="hub-product-panel" data-testid={`hub-product-panel-${sel}`} key={sel} className="eq-rise border-t border-slate-200/70 bg-eq-bg/40">
