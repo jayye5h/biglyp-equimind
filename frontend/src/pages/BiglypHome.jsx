@@ -6,6 +6,7 @@ import { useAuth } from "@/lib/auth";
 import { BRANDS } from "@/lib/brand";
 import { ThemeToggle } from "@/components/Shell";
 import { BiglypLogo } from "@/components/BiglypLogo";
+import { ScienceAdvisorsSection } from "@/components/home/ScienceAdvisorsSection";
 import { Hero, AreasSection, HowSection, PrivacySection, Footer } from "@/pages/Landing";
 
 /** Order requested for the product switcher: youngest learners first. */
@@ -48,7 +49,7 @@ const CommonHero = () => (
 );
 
 const ProductSwitcher = ({ sel, pick }) => (
-  <section id="programmes" data-testid="biglyp-product-switcher" className="max-w-6xl mx-auto px-4 sm:px-8 pt-4 pb-10 scroll-mt-4">
+  <section id="programmes" data-testid="biglyp-product-switcher" className="max-w-6xl mx-auto px-4 sm:px-8 pt-12 pb-10 scroll-mt-4">
     <p className="font-mono text-xs uppercase tracking-[0.25em] text-slate-500">Choose your programme</p>
     <h2 className="mt-2 font-serif text-3xl sm:text-4xl font-bold text-slate-900">Which one fits you?</h2>
     <div role="tablist" aria-label="Biglyp programmes" className="mt-7 grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -99,6 +100,7 @@ export default function BiglypHome() {
         <Link to={myHome || B.login} data-testid="biglyp-sign-in-btn" className="h-10 px-5 rounded-full bg-slate-900 text-white text-sm whitespace-nowrap inline-flex items-center hover:bg-slate-700 transition-colors">{myHome ? "Go to my dashboard" : `Sign in to ${B.name}`}</Link>
       </header>
       <CommonHero />
+      <ScienceAdvisorsSection />
       <ProductSwitcher sel={sel} pick={pick} />
       {B.key === sel && (
         <div id="hub-product-panel" data-testid={`hub-product-panel-${sel}`} key={sel} className="eq-rise border-t border-slate-200/70 bg-eq-bg/40">
