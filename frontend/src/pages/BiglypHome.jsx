@@ -7,7 +7,7 @@ import { BRANDS } from "@/lib/brand";
 import { ThemeToggle } from "@/components/Shell";
 import { BiglypLogo } from "@/components/BiglypLogo";
 import { ScienceAdvisorsSection } from "@/components/home/ScienceAdvisorsSection";
-import { NepAlignmentSection } from "@/components/home/NepAlignmentSection";
+import { NepAlignmentSection, NepHeroBadge } from "@/components/home/NepAlignmentSection";
 import { Hero, AreasSection, HowSection, PrivacySection, Footer } from "@/pages/Landing";
 
 /** Order requested for the product switcher: youngest learners first. */
@@ -23,26 +23,31 @@ const BLURB = {
 
 const CommonHero = () => (
   <section data-testid="biglyp-hero" className="relative overflow-hidden">
-    <div className="relative max-w-6xl mx-auto px-4 sm:px-8 pt-10 pb-16 lg:pt-16 lg:pb-20 grid lg:grid-cols-[1fr_1.15fr] gap-10 items-center">
-      <div>
+    <div className="relative max-w-6xl mx-auto px-4 sm:px-8 pt-6 pb-16 lg:pt-10 lg:pb-20">
+      <div className="flex flex-wrap items-center justify-between gap-4 mb-6 lg:mb-5">
         <span className="inline-flex items-center gap-2 rounded-full bg-white/80 border border-slate-200 px-4 py-1.5 text-xs font-medium text-slate-600"><ShieldCheck className="h-3.5 w-3.5 text-[#2d8a7c]" /> Private · Non-diagnostic · Made in India</span>
-        <h1 data-testid="biglyp-hero-title" className="mt-6 font-serif text-4xl sm:text-5xl lg:text-6xl font-bold text-slate-900 leading-[1.05]">Small, honest steps to a <em className="text-[#5a5fc8]">calmer, more focused</em> you.</h1>
-        <p className="mt-6 text-lg text-slate-600 leading-relaxed max-w-xl">Biglyp brings four private check-ins together — one for every stage from Class 6 to university. A few minutes of honest answers become a friendly report and a 14-day plan of tiny, doable steps.</p>
-        <div className="mt-8 flex flex-wrap gap-3">
-          <a href="#programmes" data-testid="biglyp-hero-cta" className="h-12 px-6 rounded-full bg-slate-900 text-white font-medium inline-flex items-center gap-2 hover:bg-slate-700 transition-colors">Choose your programme <ArrowDown className="h-4 w-4" /></a>
-          <a href="#how" className="h-12 px-6 rounded-full bg-white border border-slate-200 text-slate-800 font-medium inline-flex items-center gap-2 hover:border-slate-400 transition-colors">How it works</a>
-        </div>
-        <div className="mt-10 grid grid-cols-3 gap-4 max-w-md">
-          {[["4", "Programmes"], ["6 → Uni", "Class 6 to university"], ["14-day", "Starter plans"]].map(([a, b]) => (
-            <div key={b}><div className="font-serif text-2xl font-bold text-slate-900 whitespace-nowrap">{a}</div><div className="text-xs text-slate-500 mt-1">{b}</div></div>
-          ))}
-        </div>
+        <NepHeroBadge />
       </div>
-      <div className="relative">
-        <img src="/how/biglyp_hero.webp?v=5" alt="Four students sitting together calmly, with bubbles for Manage Stress, Build Confidence, Improve Focus and Attention, and Feel Happier" data-testid="biglyp-hero-art" draggable={false} className="w-full h-auto select-none rounded-[2rem] shadow-[0_30px_70px_-45px_rgba(37,99,235,0.45)]" />
-        <div className="absolute -bottom-6 left-4 sm:left-8 rounded-2xl bg-white/95 backdrop-blur shadow-lg border border-slate-100 px-4 py-3 flex items-center gap-3">
-          <CalendarCheck className="h-5 w-5 text-[#2d8a7c]" />
-          <div className="text-xs"><div className="font-semibold text-slate-800">One check-in, one plan</div><div className="text-slate-500">Tiny steps, tracked daily</div></div>
+      <div className="grid lg:grid-cols-[1fr_1.15fr] gap-10 items-center">
+        <div>
+          <h1 data-testid="biglyp-hero-title" className="font-serif text-4xl sm:text-5xl lg:text-6xl font-bold text-slate-900 leading-[1.05]">Small, honest steps to a <em className="text-[#5a5fc8]">calmer, more focused</em> you.</h1>
+          <p className="mt-6 text-lg text-slate-600 leading-relaxed max-w-xl">Biglyp brings four private check-ins together — one for every stage from Class 6 to university. A few minutes of honest answers become a friendly report and a 14-day plan of tiny, doable steps.</p>
+          <div className="mt-8 flex flex-wrap gap-3">
+            <a href="#programmes" data-testid="biglyp-hero-cta" className="h-12 px-6 rounded-full bg-slate-900 text-white font-medium inline-flex items-center gap-2 hover:bg-slate-700 transition-colors">Choose your programme <ArrowDown className="h-4 w-4" /></a>
+            <a href="#how" className="h-12 px-6 rounded-full bg-white border border-slate-200 text-slate-800 font-medium inline-flex items-center gap-2 hover:border-slate-400 transition-colors">How it works</a>
+          </div>
+          <div className="mt-10 grid grid-cols-3 gap-4 max-w-md">
+            {[["4", "Programmes"], ["6 → Uni", "Class 6 to university"], ["14-day", "Starter plans"]].map(([a, b]) => (
+              <div key={b}><div className="font-serif text-2xl font-bold text-slate-900 whitespace-nowrap">{a}</div><div className="text-xs text-slate-500 mt-1">{b}</div></div>
+            ))}
+          </div>
+        </div>
+        <div className="relative">
+          <img src="/how/biglyp_hero.webp?v=5" alt="Four students sitting together calmly, with bubbles for Manage Stress, Build Confidence, Improve Focus and Attention, and Feel Happier" data-testid="biglyp-hero-art" draggable={false} className="w-full h-auto select-none rounded-[2rem] shadow-[0_30px_70px_-45px_rgba(37,99,235,0.45)]" />
+          <div className="absolute -bottom-6 left-4 sm:left-8 rounded-2xl bg-white/95 backdrop-blur shadow-lg border border-slate-100 px-4 py-3 flex items-center gap-3">
+            <CalendarCheck className="h-5 w-5 text-[#2d8a7c]" />
+            <div className="text-xs"><div className="font-semibold text-slate-800">One check-in, one plan</div><div className="text-slate-500">Tiny steps, tracked daily</div></div>
+          </div>
         </div>
       </div>
     </div>
