@@ -54,7 +54,7 @@ const ConcernForm = ({ onDone, onCancel, showCancel, programme }) => {
             className="mt-1 w-full h-11 rounded-xl border border-eq/20 bg-white px-3 outline-none focus:ring-2 focus:ring-eq" placeholder="Who are you worried about?" />
         </label>
         <label className="block text-sm">
-          <span className="text-slate-600">How do you know them? <span className="text-slate-400">(optional)</span></span>
+          <span className="text-slate-600">How do you know them? <span className="text-slate-400"></span></span>
           <input data-testid="friend-relationship-input" value={f.relationship} onChange={set("relationship")} maxLength={80}
             className="mt-1 w-full h-11 rounded-xl border border-eq/20 bg-white px-3 outline-none focus:ring-2 focus:ring-eq" placeholder="e.g. Classmate, roommate, junior" />
         </label>
@@ -64,13 +64,13 @@ const ConcernForm = ({ onDone, onCancel, showCancel, programme }) => {
         <label className="block text-sm">
           {isUni ? (
             <>
-              <span className="text-slate-600">Friend&apos;s department <span className="text-slate-400">(optional)</span></span>
+              <span className="text-slate-600">Friend&apos;s department <span className="text-slate-400"></span></span>
               <input data-testid="friend-department-input" value={f.friend_department} onChange={set("friend_department")} maxLength={120}
                 className="mt-1 w-full h-11 rounded-xl border border-eq/20 bg-white px-3 outline-none focus:ring-2 focus:ring-eq" placeholder="e.g. Computer Science, MBA, B.Tech Civil" />
             </>
           ) : (
             <>
-              <span className="text-slate-600">Friend&apos;s class <span className="text-slate-400">(optional)</span></span>
+              <span className="text-slate-600">Friend&apos;s class <span className="text-slate-400"></span></span>
               <input data-testid="friend-class-input" value={f.friend_class} onChange={set("friend_class")} maxLength={80}
                 className="mt-1 w-full h-11 rounded-xl border border-eq/20 bg-white px-3 outline-none focus:ring-2 focus:ring-eq" placeholder="e.g. Class 11-A, Grade 9-B" />
             </>
@@ -78,7 +78,7 @@ const ConcernForm = ({ onDone, onCancel, showCancel, programme }) => {
         </label>
       )}
       <label className="block text-sm">
-        <span className="text-slate-600">Contact details <span className="text-slate-400">(optional — helps the counsellor reach them)</span></span>
+        <span className="text-slate-600">Contact details <span className="text-slate-400"></span></span>
         <input data-testid="friend-contact-input" value={f.friend_contact} onChange={set("friend_contact")} maxLength={160}
           className="mt-1 w-full h-11 rounded-xl border border-eq/20 bg-white px-3 outline-none focus:ring-2 focus:ring-eq" placeholder="Phone, email, roll no., or where they're usually found" />
       </label>

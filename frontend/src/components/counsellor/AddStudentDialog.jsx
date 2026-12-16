@@ -75,8 +75,8 @@ export const AddStudentDialog = ({ open, onClose, user }) => {
             </div>
           )}
           {!school && <Field label="Student ID" hint="Leave blank to create one"><input data-testid="new-student-code" maxLength={40} value={f.student_code} onChange={set("student_code")} className={inputCls} /></Field>}
-          <Field label="Email (optional)"><input data-testid="new-student-email" type="email" maxLength={120} value={f.contact_email} onChange={set("contact_email")} className={inputCls} /></Field>
-          <Field label="Phone (optional)"><input data-testid="new-student-phone" maxLength={30} value={f.phone} onChange={set("phone")} className={inputCls} /></Field>
+          <Field label="Email "><input data-testid="new-student-email" type="email" maxLength={120} value={f.contact_email} onChange={set("contact_email")} className={inputCls} /></Field>
+          <Field label="Phone "><input data-testid="new-student-phone" maxLength={30} value={f.phone} onChange={set("phone")} className={inputCls} /></Field>
           <div className="sm:col-span-2 flex justify-end gap-3 pt-2">
             <button type="button" onClick={onClose} disabled={busy} className="h-11 px-5 rounded-xl text-sm text-slate-600 hover:text-slate-900">Cancel</button>
             <button data-testid="new-student-submit" type="submit" disabled={busy || f.name.trim().length < 2}
